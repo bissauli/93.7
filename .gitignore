@@ -2,3 +2,4 @@
 build/*
 !build/.gdignore
 *.log
+*.blend1
