@@ -38,6 +38,8 @@ var sujetos := {} # id -> [Node3D o Vector3, radio]: lo que vale una foto
 var gestos: Array[Dictionary] = [] # lo que se puede hacer de cerca: {en, palabra, hace, ojos, giro}
 var donde_flores: Array[PackedVector3Array] = [] # por zona, donde se posan las mariposas
 var disco: Node3D
+var _marbete: MeshInstance3D # el circulo del medio, del color del disco puesto
+var _funda: Node3D # la tapa de otro disco, al lado del tocadiscos
 var gato: Node3D
 var cierva: Node3D
 var _plantas2: Texture2D
@@ -457,6 +459,33 @@ static func liston(t: Vector3) -> ArrayMesh:
 static func oxido(tono: Color, sombra: Color, corteza := 0.0) -> ShaderMaterial:
 	return Mundo.cosa(tono, "oxido", {"sombra": Vector3(sombra.r, sombra.g, sombra.b), "corteza": corteza})
 
+## Un casete o un disco para levantar. Los que ya se tienen no estan mas.
+func _dejar(id: String, padre: Node3D, p: Vector3, giro: Vector3, ancho: float) -> void:
+	if Musica.tiene(id): return
+	var c := Cinta.new(id)
+	padre.add_child(c)
+	c.position = p
+	c.rotation = giro
+	c.scale = Vector3.ONE * ancho
+	gestos.append({"en": c, "palabra": "pick up the tape" if Musica.fila(id)[2] == "casete" else "pick up the record", "hace": "cinta", "id": id})
+
+func levantar(g: Dictionary) -> void:
+	gestos.erase(g)
+	g.en.visible = false
+
+## El color del disco puesto, y la funda del que sigue si hay mas de uno.
+func poner_disco() -> void:
+	_marbete.material_override = Modelo.pintura(Musica.fila(Musica.plato)[3])
+	for h in _funda.get_children():
+		_funda.remove_child(h)
+		h.queue_free()
+	gestos.assign(gestos.filter(func(g: Dictionary) -> bool: return g.hace != "otro disco"))
+	var d := Musica.tengo("vinilo")
+	if d.size() < 2: return
+	var c := Cinta.new(d[(d.find(Musica.plato) + 1) % d.size()])
+	_funda.add_child(c)
+	gestos.append({"en": _funda, "palabra": "change the record", "hace": "otro disco"})
+
 func _halos(lista: Array, tono: Color) -> void:
 	var m := material("luz")
 	m.set_shader_parameter("tono", Vector3(tono.r, tono.g, tono.b))
@@ -626,16 +655,19 @@ func _claro() -> void:
 	manta.add_child(toca)
 	toca.position = Vector3(0.98, 0.03, -0.55)
 	toca.rotation.y = -0.45
-	_pon(toca, liston(Vector3(0.46, 0.13, 0.38)), Mundo.cosa(Color(0.95, 0.60, 0.50)), Vector3(0, 0.075, 0))
-	_pon(toca, liston(Vector3(0.46, 0.38, 0.05)), Mundo.cosa(Color(0.95, 0.60, 0.50)), Vector3(0, 0.30, 0.225), Vector3(0.22, 0, 0))
+	Modelo.poner(toca, "toca")
 	disco = Node3D.new()
 	toca.add_child(disco)
-	disco.position = Vector3(-0.05, 0.150, 0)
-	_pon(disco, rollo(0.150, 0.010), Mundo.cosa(Color(0.24, 0.20, 0.32)))
-	_pon(disco, rollo(0.052, 0.012), Mundo.cosa(Color(0.80, 0.72, 0.94)), Vector3(0, 0.001, 0))
-	_pon(disco, bola(0.012), Mundo.cosa(Color(1.0, 0.78, 0.42)), Vector3(0.034, 0.008, 0))
-	_pon(toca, tubo([Vector3(0.18, 0.15, 0.12), Vector3(0.18, 0.19, 0.11), Vector3(0.15, 0.185, -0.02), Vector3(0.06, 0.162, -0.07)], [0.014, 0.010, 0.008, 0.011], 7, 4), Mundo.cosa(Color(0.93, 0.92, 0.95)))
+	disco.position = Vector3(-0.05, 0.152, 0)
+	Modelo.poner(disco, "disco")
+	_marbete = Modelo.poner(disco, "marbete")
 	sujetos.record = [toca, 0.38]
+	_funda = Node3D.new()
+	manta.add_child(_funda)
+	_funda.position = Vector3(0.56, 0.225, -0.80)
+	_funda.rotation = Vector3(-0.22, 0.25, 0.03)
+	_funda.scale = Vector3.ONE * 0.40
+	poner_disco()
 	gestos.append({"en": toca, "palabra": "play the record", "hace": "disco"})
 	_gato(manta)
 	_sentarse(manta.transform * Vector3(-0.7, 0.10, 0.45), manta.transform * Vector3(-0.7, 0.72, 0.55), 0.28 - 0.45)
@@ -725,6 +757,7 @@ func _pergamino() -> void:
 	_pon(hoja, bola(0.045), Mundo.cosa(Color(1.0, 0.80, 0.36)), Vector3(0.88, 1.08, 0.07))
 	bultos.append(Vector3(33.5 - 0.56 * cos(0.95), 39.0 - 0.56 * sin(0.95), 0.25))
 	bultos.append(Vector3(33.5 + 0.56 * cos(0.95), 39.0 + 0.56 * sin(0.95), 0.25))
+	_dejar("olympus", puerta, Vector3(0.80, 0.27, 0.16), Vector3(-0.24, 0.12, -0.03), 0.46)
 	sujetos.door = [puerta.position + Vector3(0, 1.15, 0), 1.2]
 	# Molinetes de papel.
 	var st := SurfaceTool.new()
@@ -831,6 +864,8 @@ func _marea() -> void:
 		_pon(_barquito, b.commit(), Mundo.cosa(Color(1.0, 0.95, 0.84) if vela else Color(1.0, 0.76, 0.62)))
 	sujetos.paperboat = [_barquito, 0.55]
 	var orilla := Vector2(LAGO.x - 5.5, LAGO.y - 7.8)
+	var arena := _nodo(en(43.3, 89.4), PI + 0.62) # medio enterrado, en la orilla
+	_dejar("bones", arena, Vector3(0, 0.075, 0), Vector3(-0.42, 0, 0.16), 0.34)
 	_sentarse(en(orilla.x, orilla.y, 0.1), en(orilla.x, orilla.y, 0.78), PI + 0.62)
 
 ## Un punto de la piel de la ballena, del lomo hacia el hocico, a esa altura.
@@ -914,6 +949,7 @@ func _gris() -> void:
 	_hamaca.position = Vector3(0, 2.52, 0)
 	for x: float in [-0.30, 0.30]: _pon(_hamaca, tubo([Vector3(x, 0, 0), Vector3(x, -2.0, 0)], [0.013, 0.013], 6, 3), Mundo.cosa(Color(0.40, 0.38, 0.46)))
 	_pon(_hamaca, liston(Vector3(0.74, 0.05, 0.27)), Mundo.cosa(Color(0.99, 0.87, 0.46), "objeto", {"veta": 0.6}), Vector3(0, -2.0, 0))
+	_dejar("tired", _hamaca, Vector3(0.02, -1.95, 0.0), Vector3(-PI / 2, PI + 0.25, 0), 0.30)
 	for lado: float in [-1.0, 1.0]:
 		var f := h.transform * Vector3(lado * 1.3, 0, 0)
 		bultos.append(Vector3(f.x, f.z, 0.5))
@@ -972,6 +1008,7 @@ func _verde() -> void:
 		_pon(b, tubo([Vector3(x, -0.15, -0.20), Vector3(x, 0.42, -0.18), Vector3(x, 0.43, 0.18), Vector3(x, 0.95, 0.35)], [0.026, 0.024, 0.024, 0.02], 8, 5), hierro)
 		_pon(b, tubo([Vector3(x, -0.15, 0.30), Vector3(x, 0.42, 0.18)], [0.026, 0.024], 8, 3), hierro)
 	bultos.append(Vector3(LOMA.x, LOMA.y + 0.1, 0.85))
+	_dejar("stoneman", b, Vector3(0.60, 0.575, 0.10), Vector3(0.30, PI - 0.15, 0), 0.30)
 	sujetos.bench = [b.position + Vector3(0, 0.55, 0), 1.0]
 	_sentarse(b.position + Vector3(0, 0.5, 0), b.position + Vector3(0, 1.18, 0.05), 0.0)
 	# El barrilete, atado a una estaca.
@@ -1049,7 +1086,7 @@ func _puente() -> void:
 		_pon(n, tubo(viga, b, 8, 4), madera)
 
 # ---------- cada cuadro ----------
-func vivir(dt: float, quien: Vector3, musica: bool) -> void:
+func vivir(dt: float, quien: Vector3, gira: float) -> void:
 	acercar(quien)
 	_reloj += dt
 	var t := _reloj
@@ -1061,8 +1098,7 @@ func vivir(dt: float, quien: Vector3, musica: bool) -> void:
 	_ballena.scale = Vector3(1.0, 1.0 + 0.022 * sin(t * 0.8), 1.0 + 0.012 * sin(t * 0.8))
 	_cola.rotation.z = 0.6 + 0.10 * sin(t * 0.8 - 0.8)
 	gato.scale.y = 1.0 + 0.030 * sin(t * 2.0)
-	if musica:
-		disco.rotation.y -= dt * 3.4
+	disco.rotation.y -= dt * gira * TAU / Musica.VUELTA
 	for i in _molinos.size():
 		_molinos[i].rotation.z += dt * (1.8 + sin(t * 0.6 + i) * 1.3 + i * 0.12)
 	var estaca := cerca(_hilo_)

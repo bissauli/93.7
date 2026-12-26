@@ -1,11 +1,13 @@
 extends SceneTree
 # El juego sin ventana: del titulo al planetita, la vuelta entera caminando hacia los dos lados, las 35 fotos sacadas
-# desde donde se puede llegar a pie, sentarse, el disco, el gato, la pausa, el album y la salida.
+# desde donde se puede llegar a pie, sentarse, el disco, los casetes, el gato, la pausa, el album y la salida.
 # Las fotos van a una carpeta propia: nunca se tocan las de quien juega.
 var m
 var fallas: Array[String] = []
 var archivo := "user://prueba_x_%d.cfg" % OS.get_process_id()
 var carpeta := "user://prueba_fotos_%d" % OS.get_process_id()
+
+var musica := "user://prueba_musica_%d.cfg" % OS.get_process_id()
 
 func _initialize() -> void: run()
 
@@ -32,10 +34,11 @@ func run() -> void:
 	var Menu: GDScript = load("res://luna/menu.gd")
 	Menu.archivo = archivo
 	Fotos.carpeta = carpeta
+	Musica.archivo = musica
 	change_scene_to_file("res://explorar.tscn")
 	await esperar(1.5)
 	m = current_scene
-	ver(m.en_titulo and m.menu.pagina == "titulo" and palabras() == ["Explore", "Photos", "Options", "Exit"], "arranca en el titulo: " + str(palabras()))
+	ver(m.en_titulo and m.menu.pagina == "titulo" and palabras() == ["Explore", "Album", "Options", "Exit"], "arranca en el titulo: " + str(palabras()))
 	ver(Mundo.radio > 0.0, "con el planetita ya puesto detras")
 	horno()
 	var antes := Time.get_ticks_msec()
@@ -56,6 +59,7 @@ func run() -> void:
 	print("FOTOS")
 	await todas()
 	await gestos()
+	await cintas()
 	await instantanea()
 	await pausa()
 	print("SALIR")
@@ -66,11 +70,13 @@ func run() -> void:
 	m = current_scene
 	ver(m.en_titulo and m.menu.pagina == "titulo" and not paused, "vuelve al titulo")
 	ver(Mundo.radio > 0.0 and m.brujula.visible == false, "con el planetita detras y sin brujula")
+	ver(m.mundo.gestos.all(func(g): return g.hace != "cinta"), "lo que ya se tiene no vuelve a aparecer")
 	limpiar()
 	print("RESULTADO: ", "TODO OK" if fallas.is_empty() else "FALLA " + str(fallas))
 	quit(0 if fallas.is_empty() else 1)
 
 func limpiar() -> void: # solo lo que hizo esta prueba
+	if FileAccess.file_exists(musica): DirAccess.remove_absolute(ProjectSettings.globalize_path(musica))
 	if FileAccess.file_exists(archivo): DirAccess.remove_absolute(ProjectSettings.globalize_path(archivo))
 	if DirAccess.dir_exists_absolute(carpeta):
 		for f in DirAccess.get_files_at(carpeta): DirAccess.remove_absolute(ProjectSettings.globalize_path(carpeta + "/" + f))
@@ -278,7 +284,7 @@ func parar_ante(g: Dictionary) -> bool:
 
 func gestos() -> void:
 	print("GESTOS")
-	for g: Dictionary in m.mundo.gestos:
+	for g: Dictionary in m.mundo.gestos.filter(func(x): return x.hace != "cinta"):
 		m.sentada = false
 		m.vel = Vector3.ZERO
 		if not await parar_ante(g):
@@ -300,7 +306,7 @@ func gestos() -> void:
 				Input.action_release("adelante")
 				ver(not m.sentada and m.mundo._pisable(m.cam.position) and adentro() < 0.05, "y se levanta caminando")
 			"disco":
-				ver(m.musica, "suena el disco")
+				ver(m.musica.medio == "vinilo" and Musica.tiene("eyes"), "suena el disco")
 			"gato":
 				ver(m._ronroneo.playing, "el gato ronronea")
 		ver(m.fotos == antes, "sin sacar una foto de mas")
@@ -316,6 +322,73 @@ func gestos() -> void:
 	Input.action_release("sostener")
 	await esperar(0.8)
 	ver(m.fotos == n + 1 and m.alza == 0.0, "soltar saca la foto")
+
+func esperar_a(que: Callable, tope := 20.0) -> bool:
+	for i in int(tope * 60):
+		if que.call(): return true
+		await process_frame
+	return false
+
+## Cada casete y cada disco se puede levantar a pie, suena donde tiene que sonar y queda guardado.
+func cintas() -> void:
+	print("CASETES Y DISCOS")
+	var mu: Musica = m.musica
+	var canal := func(nombre: String) -> bool: return mu._cancion.playing and mu._cancion.bus == nombre and mu.marcha == 1.0
+	for f: Array in Musica.LISTA:
+		ver(ResourceLoader.exists("res://luna/musica/%s.ogg" % f[0]) and ResourceLoader.exists("res://luna/musica/%s.webp" % f[0]), "%s tiene cancion y dibujo" % f[1])
+	for b: String in ["Walkman", "Vinilo"]: ver(AudioServer.get_bus_effect_count(AudioServer.get_bus_index(b)) >= 5, "el canal %s tiene sus efectos" % b)
+	m.tocar_walkman()
+	ver(mu.medio == "vinilo" and not m.bolsillo.se_ve(), "sin casetes la tecla no hace nada")
+	for g: Dictionary in m.mundo.gestos.filter(func(x): return x.hace == "cinta"):
+		m.sentada = false
+		m.vel = Vector3.ZERO
+		if not await parar_ante(g):
+			ver(false, "no se llega a: %s en %s" % [g.id, Valle.doblez(g.en.global_position)])
+			continue
+		await apretar(0.7)
+		await process_frame
+		if not Musica.tiene(g.id): print("      quedo: ", m._gesto.get("hace", "nada"), " ", m._con)
+		ver(Musica.tiene(g.id) and not g.en.visible and not m.mundo.gestos.has(g), "se levanta %s en %s" % [g.id, Valle.doblez(m.cam.position)])
+		if Musica.fila(g.id)[2] == "casete":
+			ver(m.bolsillo.se_ve() and mu.medio == "casete", "y entra al Walkman")
+			ver(await esperar_a(canal.bind("Walkman")), "suena en el canal del Walkman")
+			ver(await esperar_a(func(): return not m.bolsillo.se_ve()), "y el Walkman se guarda solo")
+	ver(Musica.LISTA.all(func(f): return Musica.tiene(f[0])), "estan los %d" % Musica.LISTA.size())
+	var e := InputEventAction.new()
+	e.action = "walkman"
+	e.pressed = true
+	m._unhandled_input(e)
+	ver(mu.medio == "" and await esperar_a(func(): return not mu._ruido.playing), "la tecla lo para, y la cinta se frena")
+	var quedo: float = mu._donde.get(Musica.casete, 0.0)
+	m._unhandled_input(e)
+	ver(quedo > 0.0 and await esperar_a(canal.bind("Walkman")) and mu._cancion.get_playback_position() >= quedo, "y sigue por donde iba (%.1f s)" % quedo)
+	# El tocadiscos, ya con dos discos.
+	for paso: Array in [["disco", "olympus"], ["otro disco", "eyes"]]:
+		var g: Dictionary = m.mundo.gestos.filter(func(x): return x.hace == paso[0])[0]
+		ver(await parar_ante(g), "se llega a: " + g.palabra)
+		await apretar(0.7)
+		ver(await esperar_a(canal.bind("Vinilo")) and Musica.sonando == paso[1], "suena %s en el canal del vinilo" % paso[1])
+	m.cam.position = m.mundo.en(-50, 40, 1.45)
+	await esperar(0.5)
+	ver(mu._cancion.volume_db < -60.0, "lejos no se escucha (%.0f dB)" % mu._cancion.volume_db)
+	mu._cancion.stop()
+	mu._cancion.finished.emit()
+	ver(await esperar_a(func(): return mu._cancion.playing), "cuando termina, vuelve a empezar")
+	# El album: un casete suena desde ahi, tambien en pausa.
+	m.pausar()
+	m.menu.abrir("fotos")
+	m.menu.album.par = Album.MUSICA
+	m.menu.album.mostrar()
+	var piezas: Array = m.menu.album.find_children("*", "Button", true, false).filter(func(b): return b is Album.Pieza)
+	ver(piezas.size() == Musica.LISTA.size() and piezas.all(func(b): return b.vivida), "el album los muestra a todos")
+	piezas[0].pressed.emit()
+	ver(await esperar_a(canal.bind("Walkman")) and Musica.sonando == Musica.LISTA[0][0], "y desde ahi suena, en pausa")
+	m.menu.album.par = 0
+	m.seguir()
+	await esperar(0.3)
+	Musica._leido = "" # como al abrir el juego de nuevo
+	ver(Musica.LISTA.all(func(f): return Musica.tiene(f[0])) and Musica.casete == "stoneman" and Musica.plato == "eyes", "queda guardado")
+	mu.parar()
 
 func apretar(s: float) -> void:
 	Input.action_press("sostener")
@@ -367,9 +440,19 @@ func pausa() -> void:
 	print("PAUSA")
 	m.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	await esperar(0.5)
-	ver(paused and palabras() == ["Resume game", "Photos", "Settings", "Exit to main menu"], "perder la ventana pausa: " + str(palabras()))
-	tocar("Photos")
+	ver(paused and palabras() == ["Resume game", "Album", "Settings", "Exit to main menu"], "perder la ventana pausa: " + str(palabras()))
+	tocar("Album")
+	var al: Album = m.menu.album
 	await esperar(0.5)
+	ver(al.visible and al._va == 1 and al._u > 0.1 and al._u < 0.5, "el album se va abriendo (%.2f)" % al._u)
+	var tecla := InputEventKey.new()
+	tecla.physical_keycode = KEY_ENTER
+	tecla.keycode = KEY_ENTER
+	tecla.pressed = true
+	root.push_input(tecla)
+	ver(is_equal_approx(al._u, Album.LEIBLE) and al.par == 0 and m.menu.pagina == "fotos", "una tecla lo termina de abrir, y no aprieta nada")
+	await esperar(0.6)
+	ver(al._va == 0 and al._mesa.modulate.a == 1.0 and al._libro.render_target_update_mode == SubViewport.UPDATE_DISABLED, "abierto, el libro ya no se dibuja")
 	var vistas := 0
 	for i in 30:
 		vistas = maxi(vistas, i + 1)
@@ -381,7 +464,37 @@ func pausa() -> void:
 	ver(m.menu.pagina == "fotos" and vistas >= 8, "el album pasa %d hojas" % vistas)
 	tocar("Back")
 	await esperar(0.3)
-	ver(m.menu.pagina == "pausa", "y vuelve a la pausa")
+	ver(m.menu.pagina == "pausa" and al.visible and al._va == -1 and botones().all(func(b): return not al.is_ancestor_of(b)), "y vuelve a la pausa mientras se cierra")
+	await esperar(0.8)
+	ver(not al.visible and al._u == 0.0, "se cierra del todo")
+	tocar("Album")
+	await esperar(0.3)
+	m.menu.atras()
+	await esperar(1.0)
+	ver(m.menu.pagina == "pausa" and not al.visible, "arrepentirse a mitad de camino tambien lo cierra")
 	tocar("Resume game")
 	await esperar(0.3)
+	ver(not paused and not m.menu.visible, "sigue")
+	# Con la tecla, en pleno juego.
+	var q := InputEventAction.new()
+	q.action = "album"
+	q.pressed = true
+	root.push_input(q)
+	await esperar(0.5)
+	ver(paused and m.menu.pagina == "fotos" and al._en_mano and al._va == 1 and al._u > 0.1, "la tecla saca el album, animado")
+	await esperar(2.0)
+	ver(al._va == 0 and al._mesa.modulate.a == 1.0 and "Back" in palabras(), "y queda abierto")
+	root.push_input(q)
+	await esperar(0.2)
+	ver(not paused and m.menu.pagina == "" and al.visible and al._va == -1, "la misma tecla lo guarda, y ya se puede caminar")
+	root.push_input(q)
+	await esperar(0.1)
+	ver(paused and al._va == 1 and al._u > 0.3, "si se arrepiente, se vuelve a abrir desde ahi (%.2f)" % al._u)
+	m.menu.atras()
+	await esperar(1.2)
+	ver(not paused and not al.visible and not m.menu.visible, "guardado del todo")
+	m.pausar()
+	ver(m.menu.pagina == "pausa" and m.menu.visible, "y la pausa sigue andando")
+	m.seguir()
+	await esperar(0.2)
 	ver(not paused and not m.menu.visible, "sigue")

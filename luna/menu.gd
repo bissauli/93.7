@@ -7,7 +7,7 @@ signal explorar
 
 # accion: [como se llama, tecla primaria, secundaria]; un boton del mouse se guarda en negativo
 const TECLAS := {"adelante": ["Move forward", KEY_W, KEY_UP], "izquierda": ["Move left", KEY_A, KEY_LEFT], "derecha": ["Move right", KEY_D, KEY_RIGHT],
-	"atras": ["Move backward", KEY_S, KEY_DOWN], "sostener": ["Hold", -MOUSE_BUTTON_LEFT, KEY_SPACE], "correr": ["Run", KEY_SHIFT, 0]}
+	"atras": ["Move backward", KEY_S, KEY_DOWN], "sostener": ["Hold", -MOUSE_BUTTON_LEFT, KEY_SPACE], "correr": ["Run", KEY_SHIFT, 0], "walkman": ["Walkman", KEY_F, 0], "album": ["Album", KEY_Q, 0]}
 const RATON := {MOUSE_BUTTON_LEFT: "Left Mouse Button", MOUSE_BUTTON_RIGHT: "Right Mouse Button", MOUSE_BUTTON_MIDDLE: "Middle Mouse Button", MOUSE_BUTTON_XBUTTON1: "Mouse Button 4", MOUSE_BUTTON_XBUTTON2: "Mouse Button 5"}
 static var archivo := "user://a_whisper_and_a_sigh.cfg"
 
@@ -43,6 +43,7 @@ func _ready() -> void:
 	_llenar(self, album)
 	album.mouse_filter = Control.MOUSE_FILTER_STOP
 	album.volver.connect(atras)
+	album.cerrado.connect(func() -> void: visible = pagina != "")
 	_centro.anchor_top = 0.35
 	_centro.anchor_bottom = 0.97
 	_version = Piezas.Etiqueta.new("v " + str(ProjectSettings.get_setting("application/config/version", "1.0")), 3, 24)
@@ -149,6 +150,8 @@ func abrir(a: String) -> void:
 	ir(a)
 
 func ir(a: String) -> void:
+	var en_mano := pagina == "fotos" and _pila.is_empty() # se abrio desde el juego
+	var de_cero := pagina == ""
 	pagina = a
 	_espera = []
 	if a in ["", "titulo", "pausa"]:
@@ -157,18 +160,19 @@ func ir(a: String) -> void:
 		for h in c.get_children():
 			c.remove_child(h)
 			h.queue_free()
-	visible = a != ""
+	visible = a != "" or en_mano
 	var en_hoja := a in ["pausa", "opciones", "teclas"]
 	hoja.visible = en_hoja
 	_pluma.manchas = a != "teclas" # que no tapen la tabla
 	_pluma.queue_redraw()
 	_lista.offset_right = -190.0 if a == "teclas" else 0.0
-	album.visible = a == "fotos"
+	if a == "" and not en_mano: album.guardar()
+	elif a != "fotos": album.cerrar()
 	_version.visible = a == "titulo"
 	if a == "":
 		return
 	if a == "fotos":
-		album.mostrar()
+		album.abrir(de_cero)
 		return
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 0 if a == "teclas" else 4 if en_hoja else 10)
@@ -177,13 +181,13 @@ func ir(a: String) -> void:
 	match a:
 		"titulo":
 			_palabra(col, "Explore", func(): explorar.emit())
-			_palabra(col, "Photos", abrir.bind("fotos"))
+			_palabra(col, "Album", abrir.bind("fotos"))
 			_palabra(col, "Options", abrir.bind("opciones"))
 			if not web:
 				_palabra(col, "Exit", func(): get_tree().quit())
 		"pausa":
 			_palabra(col, "Resume game", func(): seguir.emit())
-			_palabra(col, "Photos", abrir.bind("fotos"))
+			_palabra(col, "Album", abrir.bind("fotos"))
 			_palabra(col, "Settings", abrir.bind("opciones"))
 			_palabra(col, "Exit to main menu", func(): al_titulo.emit())
 		"opciones":
@@ -279,7 +283,7 @@ func atras() -> void:
 		return
 	if pagina in ["opciones", "teclas"]:
 		guardar()
-	if pagina == "pausa":
+	if pagina == "pausa" or pagina == "fotos" and _pila.is_empty():
 		seguir.emit()
 	elif _pila.size():
 		var a: String = _pila.pop_back()
@@ -288,7 +292,7 @@ func atras() -> void:
 		_pila = resto
 
 func _input(e: InputEvent) -> void:
-	if not visible:
+	if not visible or pagina == "": # el album todavia se esta guardando
 		return
 	if _espera.size() and (e is InputEventKey or e is InputEventMouseButton) and e.pressed and not e.is_echo():
 		get_viewport().set_input_as_handled()
@@ -300,6 +304,10 @@ func _input(e: InputEvent) -> void:
 			cambiar_tecla(quien[0], quien[1], k)
 		ir("teclas")
 		(_lista.find_child("%s_%d" % quien, true, false) as Control).grab_focus()
+	elif pagina == "fotos" and e.is_action_pressed("album") and not e.is_echo():
+		get_viewport().set_input_as_handled()
+		album.uno = ""
+		atras()
 	elif e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		atras()

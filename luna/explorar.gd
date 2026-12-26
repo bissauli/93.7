@@ -13,7 +13,6 @@ var pitch := 0.02
 var vel := Vector3.ZERO
 var reloj := 0.0
 var sentada := false
-var musica := false
 var alza := 0.0
 var zoom := 0.0
 var foco := "" # lo de la lista que esta en la mira
@@ -27,6 +26,8 @@ var peces: Peces
 var sonido: Sonido
 var ui: Pantalla
 var visor: Visor
+var musica: Musica
+var bolsillo: Bolsillo
 var brujula: Brujula
 var menu: Menu
 var cam: Camera3D
@@ -45,7 +46,6 @@ var _zona := -1
 var _vistas := {} # zonas ya nombradas
 var _encontradas := {}
 var _buscar := 0.0
-var _musica := 0.0
 var _tuvo_mouse := false
 var _perdona := false
 var _llegada: Tween # del titulo a los ojos de quien camina
@@ -69,6 +69,8 @@ func _ready() -> void:
 	sonido = Sonido.new()
 	add_child(sonido)
 	_sonidos()
+	musica = Musica.new()
+	add_child(musica)
 	cam = Camera3D.new()
 	cam.fov = 62
 	cam.near = 0.05
@@ -88,11 +90,15 @@ func _ready() -> void:
 	add_child(visor)
 	visor.motor.connect(func() -> void: _motor.play())
 	brujula.visible = false
+	bolsillo = Bolsillo.new()
+	add_child(bolsillo)
 	menu = Menu.new()
 	add_child(menu)
 	menu.seguir.connect(seguir)
 	menu.al_titulo.connect(salir)
 	menu.explorar.connect(empezar)
+	menu.album.toca.connect(_del_album)
+	musica.cambio.connect(mundo.poner_disco)
 	for f: Array in Fotos.LISTA:
 		if Fotos.tiene(f[0]):
 			_encontradas[f[0]] = true
@@ -203,9 +209,9 @@ func _luz(dt: float) -> void:
 	var brisa := 0.10 + 0.10 * sin(reloj * 0.23)
 	mundo.avanzar(1.0 - dia, dia, cam.position)
 	var lejos_del_rio := smoothstep(6.0, 34.0, mundo.al_rio(cam.position))
-	_musica = move_toward(_musica, 1.0 if musica else 0.0, dt * 0.5)
-	var cerca := smoothstep(34.0, 6.0, cam.position.distance_to(mundo.disco.global_position))
-	sonido.avanzar(dt, brisa, _musica * cerca, lejos_del_rio * 0.93, 1.0 - ui.fundido)
+	var al_disco := mundo.disco.global_position - cam.position
+	musica.escuchar(smoothstep(34.0, 3.0, al_disco.length()), cam.global_basis.x.dot(al_disco.normalized()) * smoothstep(0.5, 3.0, al_disco.length()))
+	sonido.avanzar(brisa, lejos_del_rio * 0.93, (1.0 - ui.fundido) * (1.0 - 0.55 * musica.auriculares()))
 	_ambiente(dt, 1.0 - dia)
 
 # ---------- que hay en la mira ----------
@@ -267,6 +273,12 @@ func _buscar_cerca() -> void: # camaritas sobre lo que falta
 		if d < alcance and not _tapado(s[0]):
 			var alto: float = maxf(s[1] * 0.9, 0.22)
 			visor.cerca[id] = [(s[0] as Vector3) + Vector3(0, alto, 0), smoothstep(alcance, alcance * 0.65, d)]
+	visor.cintas.clear()
+	for g in mundo.gestos:
+		if g.hace != "cinta": continue
+		var p := mundo.visto(g.en.global_position)
+		var d := cam.position.distance_to(p)
+		if d < 15.0 and not _tapado(p): visor.cintas[g.id] = [p + Vector3(0, 0.42, 0), smoothstep(15.0, 11.0, d) * smoothstep(1.4, 2.4, d)]
 
 # ---------- sostener y soltar ----------
 func sostiene() -> bool:
@@ -297,6 +309,8 @@ func _mano(dt: float) -> void:
 		_buscar = 0.12
 		_buscar_cerca()
 		foco = buscar_foco() if alza > 0.5 else ""
+	bolsillo.alto = alza > 0.1
+	bolsillo.marcha = musica.auriculares()
 	visor.alza = alza
 	visor.zoom = zoom
 	visor.hay = foco != ""
@@ -305,6 +319,7 @@ func _mano(dt: float) -> void:
 	_marcas()
 
 func _marcas() -> void:
+	var tenia := _gesto if _con == "gesto" else {} # lo que ya se esta agarrando no se cambia por lo de al lado, aunque se meza
 	_gesto = {}
 	var mejor := 0.80
 	if alza < 0.05 and not _sacando and not (sentada and Input.get_vector("izquierda", "derecha", "adelante", "atras") == Vector2.ZERO and _hecho > 0.0):
@@ -312,13 +327,14 @@ func _marcas() -> void:
 			if sentada and g.hace == "sentarse": continue
 			var p: Vector3 = mundo.visto(g.en.global_position if g.en is Node3D else g.en)
 			var d := p - cam.position
-			if d.length() < 2.3 and -cam.global_basis.z.dot(d.normalized()) > mejor:
-				mejor = -cam.global_basis.z.dot(d.normalized())
+			var a := -cam.global_basis.z.dot(d.normalized()) + (0.25 if tenia.size() and is_same(g, tenia) else 0.0)
+			if d.length() < 2.3 and a > mejor:
+				mejor = a
 				_gesto = g
 	if _con == "camara": _gesto = {}
 	var palabra := ""
 	if _gesto.size():
-		palabra = "stop the record" if _gesto.hace == "disco" and musica else _gesto.palabra
+		palabra = "stop the record" if _gesto.hace == "disco" and musica.medio == "vinilo" else _gesto.palabra
 		ui.marca_en = _gesto.en.global_position if _gesto.en is Node3D else mundo.cerca(_gesto.en)
 		ui.marca_lleno = clampf(_hecho / 0.4, 0.0, 1.0)
 	elif _encontradas.is_empty() and fotos == 0 and alza < 0.05: # la primera vez se dice; despues alcanza con la camarita
@@ -347,9 +363,44 @@ func _hacer(g: Dictionary) -> void:
 			_baja.tween_property(self, "yaw", yaw + angle_difference(yaw, g.giro), 1.4)
 			_baja.tween_property(self, "pitch", 0.03, 1.4)
 		"disco":
-			musica = not musica
+			if musica.medio == "vinilo":
+				musica.parar()
+			else:
+				if not Musica.tiene(Musica.plato): _encontrar(Musica.plato)
+				musica.poner(Musica.plato)
+		"otro disco":
+			musica.otro_disco()
+			ui.verso(Musica.fila(Musica.plato)[1], 2.6)
+		"cinta":
+			mundo.levantar(g)
+			_encontrar(g.id)
+			if Musica.fila(g.id)[2] == "casete": # al Walkman, y a escuchar
+				musica.poner(g.id, true)
+				bolsillo.sacar(g.id, true)
 		"gato":
 			_ronroneo.play()
+
+func _encontrar(id: String) -> void:
+	Musica.encontrar(id)
+	mundo.poner_disco()
+	var f := Musica.fila(id)
+	ui.verso(f[1], 3.6)
+	ui.voz(f[4], Pantalla.CIRUELA, 3.6)
+
+## La tecla del Walkman: sigue o para el casete que tiene puesto.
+func tocar_walkman() -> void:
+	if musica.alternar() and not visor.ocupada(): bolsillo.sacar(Musica.casete, false)
+
+## Un toque en el album: un casete suena ahi mismo; un disco queda puesto en el tocadiscos.
+func _del_album(id: String) -> void:
+	if Musica.fila(id)[2] == "vinilo":
+		if musica.medio == "vinilo": musica.poner(id)
+		else:
+			Musica.plato = id
+			Musica.guardar()
+		mundo.poner_disco()
+	elif Musica.sonando == id: musica.parar()
+	else: musica.poner(id)
 
 func sacar() -> void:
 	if _sacando: return
@@ -399,6 +450,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if en_titulo: return
 	if e.is_action_pressed("ui_cancel"):
 		pausar()
+	elif e.is_action_pressed("walkman") and not e.is_echo():
+		tocar_walkman()
+	elif e.is_action_pressed("album") and not e.is_echo():
+		sacar_album()
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		girar(e.relative)
 	elif e is InputEventMouseButton and e.pressed:
@@ -446,7 +501,7 @@ func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	reloj += dt
 	if en_titulo: # el mundo vive, pero todavia no hay nadie caminando
-		mundo.vivir(dt, cam.position, false)
+		mundo.vivir(dt, cam.position, 0.0)
 		mariposas.vivir(dt, cam.position, 0.0)
 		peces.vivir(dt, cam.position)
 		hora = 0.40
@@ -458,7 +513,7 @@ func _process(dt: float) -> void:
 			_tuvo_mouse = false
 			pausar()
 	_caminar(dt)
-	mundo.vivir(dt, cam.position, musica)
+	mundo.vivir(dt, cam.position, musica.marcha if musica.medio == "vinilo" else 0.0)
 	mariposas.vivir(dt, cam.position, vel.length())
 	peces.vivir(dt, cam.position)
 	_mano(dt)
@@ -479,7 +534,14 @@ func _notification(que: int) -> void:
 		pausar()
 
 func pausar() -> void:
-	if not listo or get_tree().paused: return
+	if _frenar(): menu.ir("pausa")
+
+## El album en la mano, sin pasar por la pausa: al cerrarlo se sigue donde se estaba.
+func sacar_album() -> void:
+	if _frenar(): menu.ir("fotos")
+
+func _frenar() -> bool:
+	if not listo or get_tree().paused: return false
 	_con = ""
 	_apretado = 0.0
 	_queda = 0.0
@@ -487,7 +549,7 @@ func pausar() -> void:
 	visor.alza = 0.0
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	menu.ir("pausa")
+	return true
 
 func seguir() -> void:
 	menu.ir("")

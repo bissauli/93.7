@@ -21,6 +21,7 @@ var nuevo := false # y todavia no tiene foto
 var zoom := 0.0
 var aviso := "" # una palabra abajo del marco
 var cerca := {} # id -> [Vector3, cuanto se ve]: camaritas sobre lo que falta encontrar
+var cintas := {} # lo mismo, para los casetes y discos que faltan
 var _dibujo := Control.new()
 var _destello := ColorRect.new()
 var _vista := TextureRect.new()
@@ -218,6 +219,8 @@ func _pintar() -> void:
 	if alza < 0.6:
 		for id: String in cerca:
 			_camarita(cerca[id][0], cerca[id][1] * (1.0 - alza / 0.6))
+		for id: String in cintas:
+			_camarita(cintas[id][0], cintas[id][1] * (1.0 - alza / 0.6), Musica.fila(id)[2])
 	if alza <= 0.01: return
 	var t := _dibujo.size
 	var r := marco()
@@ -269,13 +272,30 @@ func _temblor(p: Array, c: Color, ancho: float) -> void:
 	l.append(p[-1])
 	_dibujo.draw_polyline(l, c, ancho, true)
 
-## Una camara chiquita dibujada a mano, flotando sobre lo que falta.
-func _camarita(donde: Vector3, a: float) -> void:
+## La camara baja o la foto se esta revelando.
+func ocupada() -> bool: return _t < FIN
+
+## Una camara chiquita dibujada a mano, flotando sobre lo que falta; o un casete, o un disco.
+func _camarita(donde: Vector3, a: float, que := "") -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or a <= 0.02 or cam.is_position_behind(donde): return
 	var p := cam.unproject_position(donde) + Vector2(0, sin(Time.get_ticks_msec() * 0.002 + donde.x) * 3.0)
 	var t := Color(Pantalla.TINTA, a)
 	_dibujo.draw_circle(p, 23.0, Color(Pantalla.PAPEL, 0.88 * a), true, -1.0, true)
+	if que == "casete":
+		_temblor([p + Vector2(-14, -9), p + Vector2(14, -9), p + Vector2(14, 9), p + Vector2(-14, 9), p + Vector2(-14, -9)], t, 1.9)
+		_temblor([p + Vector2(-8, 9), p + Vector2(-6, 5), p + Vector2(6, 5), p + Vector2(8, 9)], t, 1.5)
+		for x: float in [-6.0, 6.0]:
+			_dibujo.draw_circle(p + Vector2(x, -2), 3.6, Color(Pantalla.MANDARINA, a), true, -1.0, true)
+			_dibujo.draw_arc(p + Vector2(x, -2), 3.6, 0.2, TAU + 0.1, 14, t, 1.5, true)
+		return
+	if que == "vinilo":
+		_dibujo.draw_arc(p, 13.5, 0.1, TAU + 0.2, 30, t, 1.9, true)
+		_dibujo.draw_arc(p, 9.0, -0.4, 1.3, 10, t, 1.4, true)
+		_dibujo.draw_arc(p, 9.0, 2.7, 4.4, 10, t, 1.4, true)
+		_dibujo.draw_circle(p, 5.0, Color(Pantalla.MANDARINA, a), true, -1.0, true)
+		_dibujo.draw_arc(p, 5.0, 0.2, TAU + 0.1, 16, t, 1.5, true)
+		return
 	_temblor([p + Vector2(-13, -7), p + Vector2(-5, -7), p + Vector2(-3, -11), p + Vector2(5, -11), p + Vector2(7, -7), p + Vector2(13, -7), p + Vector2(13, 9), p + Vector2(-13, 9), p + Vector2(-13, -7)], t, 1.9)
 	_dibujo.draw_circle(p + Vector2(1, 1), 5.2, Color(Pantalla.MANDARINA, a), true, -1.0, true)
 	_dibujo.draw_arc(p + Vector2(1, 1), 5.2, 0.2, TAU + 0.1, 18, t, 1.6, true)

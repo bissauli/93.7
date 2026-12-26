@@ -9,7 +9,6 @@ var viento: AudioStreamPlayer
 var paso: AudioStreamPlayer
 var cuerdas: Array[AudioStreamPlayer] = []
 var _nota := 0
-var _falta := 0.0
 
 func _ready() -> void:
 	rio = _voz(_soplido(0.10, 0.45), -60)
@@ -75,13 +74,9 @@ func empezar() -> void:
 	rio.play()
 	viento.play()
 
-func avanzar(dt: float, soplo: float, musica: float, lejos: float, apagar: float) -> void:
+func avanzar(soplo: float, lejos: float, apagar: float) -> void:
 	rio.volume_db = linear_to_db(maxf(0.04 * apagar * (1.0 - lejos), 0.0001))
 	viento.volume_db = linear_to_db(maxf((0.012 + 0.06 * soplo) * apagar, 0.0001))
-	_falta -= dt
-	if musica > 0.05 and apagar > 0.2 and _falta <= 0.0:
-		_falta = [0.75, 0.75, 1.5, 0.75, 0.75, 1.5, 0.75, 2.25][_nota % 8]
-		_tocar(0.05 * musica * apagar)
 
 ## Una sola nota de la melodia, apenas: algo se cumplio.
 func nota() -> void:
