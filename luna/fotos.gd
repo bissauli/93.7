@@ -4,16 +4,16 @@ extends RefCounted
 ## Una foto de algo de la lista se guarda dos veces: en el rollo, y con el nombre de esa cosa para el album.
 
 const HOJAS := ["The river", "The clearing", "The parchment hills", "The dry tide", "The grey wood", "The bright hill", "The sky"]
-const LISTA := [ # id, titulo, hoja, lo que dice Louise
-	["dock", "The end of the dock", 0, "It's still where I left it."],
+const LISTA := [ # id, titulo, hoja, lo que se lee al encontrarlo
+	["dock", "The end of the dock", 0, "The water is very quiet out here."],
 	["appletree", "The apple tree", 0, "It came from just one seed."],
-	["rowboat", "Somebody's rowboat", 0, "You always wanted to row. You never did."],
+	["rowboat", "Somebody's rowboat", 0, "Nobody has untied it yet."],
 	["curls", "The tall curls", 0, "I used to think they were waves."],
 	["fly0", "River butterfly", 0, "Hold still. Thank you."],
 	["lights", "Paper lights", 1, "They come on by themselves."],
-	["record", "The record player", 1, "Side B was your favourite."],
+	["record", "The record player", 1, "Side B is the good one."],
 	["cat", "Nobody's cat", 1, "He was here before the blanket."],
-	["mugs", "Two mugs", 1, "I still bring two."],
+	["mugs", "Two mugs", 1, "Still a little warm."],
 	["fly1", "Peach butterfly", 1, "The colour of the inside of a shell."],
 	["twosuns", "The two suns", 2, "They look back, if you wait."],
 	["orchard", "The arms-up orchard", 2, "Everyone here is saying hello."],
@@ -33,7 +33,7 @@ const LISTA := [ # id, titulo, hoja, lo que dice Louise
 	["bench", "The bench on the hill", 5, "There's room for two."],
 	["kite", "The kite", 5, "Nobody is holding it."],
 	["fireflies", "Fireflies", 5, "Like the sky came down to look."],
-	["moon", "The tangerine moon", 5, "Hello, you."],
+	["moon", "The tangerine moon", 5, "It looks good enough to peel."],
 	["fly5", "Clover butterfly", 5, "It landed on my shoe first."],
 	["fish0", "The wavy one", 6, "It swims like it's humming."],
 	["fish1", "The one with suns", 6, "It has a whole summer on its side."],

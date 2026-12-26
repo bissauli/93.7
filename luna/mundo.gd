@@ -1,6 +1,6 @@
 class_name Mundo
 extends Node3D
-## El rio, la orilla, el muelle y el cielo. No sabe nada de la historia.
+## El cielo, el muelle y lo demas que sostiene al valle; el suelo, el agua y el relieve los pone valle.gd.
 
 const MUELLE := Rect2(-1.1, -2.4, 2.2, 5.4) # x, z, ancho, largo
 const MUELLE_ALTO := 0.62
@@ -12,29 +12,27 @@ const ARBOL := Vector2(5.2, 5.6) # x, z
 enum { MATA, FAROLES, HELECHO, PARAGUAS, JUNCOS, ESCAMAS, ROSETA, CAMPANAS, SEMILLA, SEMILLA_B, HOJAS, FLORES, SOPLO, PERLA, RAYITAS }
 
 static var _cosas := {} # color -> material: el mismo tono se comparte
+static var _cajas := {} # medidas -> caja ya hecha
 static var papel: Texture2D
 static var plantas: Texture2D
 static var radio := 0.0 # del planetita de Explorar; 0 = el mundo es plano
 
+var _hora := Vector2(-1, -1)
 var luna_dir := Vector3(sin(LUNA_LADO) * cos(LUNA_ALTURA), sin(LUNA_ALTURA), -cos(LUNA_LADO) * cos(LUNA_ALTURA))
 var materiales: Array[ShaderMaterial] = []
 var cupula: MeshInstance3D
 var luz: DirectionalLight3D
 var env := Environment.new()
 var arbol: Arbol
-var ondas: Array[Vector4] = []
-var _onda := 0
 var _ruido := FastNoiseLite.new()
-var _hora := Vector3(-1, -1, -1)
 
 func _init() -> void:
 	_cosas.clear()
+	_cajas.clear()
 	papel = load("res://luna/papel.png")
 	plantas = load("res://luna/plantas.png")
 	_ruido.seed = 7
 	_ruido.frequency = 0.12
-	for i in 8:
-		ondas.append(Vector4(0, 0, 99, 0))
 
 func _ready() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_2X if OS.has_feature("web") else Viewport.MSAA_4X
@@ -54,7 +52,7 @@ func _ready() -> void:
 	cupula = _malla(esfera, material("cupula"), Vector3.ZERO)
 	cupula.extra_cull_margin = 16000
 	_agua(material("agua"))
-	_suelo(material("suelo"))
+	_suelo(material("suelo_valle"))
 	var hoja := material("pasto")
 	_pasto(hoja)
 	_otra_orilla(hoja)
@@ -84,36 +82,22 @@ func _malla(malla: Mesh, m: Material, p: Vector3) -> MeshInstance3D:
 	add_child(mi)
 	return mi
 
-## Un color plano con lapiz y borde de tinta. Los tonos se acercan a la paleta; la mandarina no se toca.
-static func color(c: Color, alfa := 1.0) -> ShaderMaterial:
-	return cosa(paleta(c), alfa)
-
-static func cosa(c: Color, alfa := 1.0, nombre := "objeto", extra := {}) -> ShaderMaterial:
-	var clave := [c, alfa, nombre, extra]
+static func cosa(c: Color, nombre := "objeto", extra := {}) -> ShaderMaterial:
+	var clave := [c, nombre, extra]
 	if _cosas.has(clave):
 		return _cosas[clave]
 	var m := ShaderMaterial.new()
-	m.shader = load("res://luna/%s.gdshader" % (nombre if alfa >= 1.0 else "vidrio"))
+	m.shader = load("res://luna/%s.gdshader" % nombre)
 	m.set_shader_parameter("papel", papel)
 	m.set_shader_parameter("tono", Color(c, 1.0))
-	if alfa < 1.0:
-		m.set_shader_parameter("alfa", alfa)
 	for k: String in extra:
 		m.set_shader_parameter(k, extra[k])
-	if nombre != "tela" and alfa >= 1.0: # a lo transparente se le veria la tinta por dentro
-		var t := ShaderMaterial.new()
-		t.shader = load("res://luna/tinta.gdshader")
-		t.set_shader_parameter("papel", papel)
-		m.next_pass = t
+	var t := ShaderMaterial.new()
+	t.shader = load("res://luna/tinta.gdshader")
+	t.set_shader_parameter("papel", papel)
+	m.next_pass = t
 	_cosas[clave] = m
 	return m
-
-static func paleta(c: Color) -> Color:
-	if c.s > 0.6 and c.v > 0.95 and c.h > 0.03 and c.h < 0.14:
-		return c
-	var l := c.get_luminance()
-	var rampa := Color(0.24, 0.21, 0.36).lerp(Color(0.66, 0.60, 0.80), smoothstep(0.05, 0.55, l)).lerp(Color(0.955, 0.94, 0.95), smoothstep(0.50, 0.92, l))
-	return Color(c.lerp(rampa, 0.55), 1.0)
 
 ## Donde se ve algo del mapa cuando el suelo se curva. Igual que curvar() en planeta.gdshaderinc.
 static func doblar(p: Vector3, ojo: Vector3) -> Vector3:
@@ -138,43 +122,29 @@ func poner(nombre: String, valor: Variant) -> void:
 	for m in materiales:
 		m.set_shader_parameter(nombre, valor)
 
-func onda(p: Vector3, fuerza: float) -> void:
-	ondas[_onda] = Vector4(p.x, p.z, 0, fuerza)
-	_onda = (_onda + 1) % ondas.size()
-
-func avanzar(dt: float, claro: float, dia: float, bruma: float, ojo: Vector3) -> void:
-	for i in ondas.size():
-		ondas[i].z += dt
-	poner("ondas", ondas)
+func avanzar(claro: float, dia: float, ojo: Vector3) -> void:
 	poner("claro", claro)
 	poner("dia", dia)
-	poner("bruma", bruma)
 	cupula.position = ojo
-	var h := Vector3(claro, dia, bruma)
+	var h := Vector2(claro, dia)
 	if not h.is_equal_approx(_hora):
 		_hora = h
 	for m: ShaderMaterial in _cosas.values():
-		if m.get_meta("hora", Vector3.INF) != _hora:
+		if m.get_meta("hora", Vector2.INF) != _hora:
 			m.set_meta("hora", _hora)
 			for x: ShaderMaterial in [m, m.next_pass]:
 				if x != null:
 					x.set_shader_parameter("claro", claro)
 					x.set_shader_parameter("dia", dia)
-					x.set_shader_parameter("bruma", bruma)
 	luz.light_color = Color(0.50, 0.56, 0.86).lerp(Color(1.0, 0.84, 0.70), claro).lerp(Color(1.0, 0.97, 0.95), dia)
-	luz.light_energy = lerpf(lerpf(lerpf(0.60, 1.15, claro), 1.7, dia), 0.95, bruma)
+	luz.light_energy = lerpf(lerpf(0.60, 1.15, claro), 1.7, dia)
 	luz.look_at_from_position((luna_dir + Vector3(0, 0.25, 0)).lerp(Vector3(0.75, 0.75, -0.55), dia), Vector3.ZERO)
 	env.ambient_light_color = Color(0.36, 0.42, 0.62).lerp(Color(0.52, 0.48, 0.60), claro).lerp(Color(0.86, 0.85, 0.90), dia)
-	env.fog_light_color = Color(0.20, 0.21, 0.36).lerp(Color(0.26, 0.23, 0.37), claro).lerp(Color(0.93, 0.915, 0.945), dia).lerp(Color(0.955, 0.955, 0.94), bruma)
-	env.fog_density = lerpf(lerpf(0.010, 0.006, dia), 0.16, bruma * bruma)
+	env.fog_light_color = Color(0.20, 0.21, 0.36).lerp(Color(0.26, 0.23, 0.37), claro).lerp(Color(0.93, 0.915, 0.945), dia)
+	env.fog_density = lerpf(0.010, 0.006, dia)
 
-func altura(x: float, z: float) -> float:
-	var ruido := _ruido.get_noise_2d(x, z)
-	if z > -10.0:
-		var cerca := z + sin(x * 0.35) * 0.7 + ruido * 1.2
-		return -0.9 + 1.55 * smoothstep(-2.5, 3.5, cerca) + 0.9 * smoothstep(4.0, 18.0, cerca) + ruido * 0.18
-	var otra := -z - 26.0 + sin(x * 0.2) * 1.5
-	return -0.9 + 2.0 * smoothstep(-2.0, 4.0, otra) + 3.5 * smoothstep(4.0, 26.0, otra) + ruido * 0.8
+func altura(_x: float, _z: float) -> float: # la pone el valle, como el agua y el suelo
+	return 0.0
 
 ## Donde se apoya quien camina; sobre el rio, en el agua misma.
 func piso(p: Vector3) -> float:
@@ -182,29 +152,11 @@ func piso(p: Vector3) -> float:
 		return maxf(MUELLE_ALTO, altura(p.x, p.z))
 	return maxf(0.0, altura(p.x, p.z))
 
-func _agua(m: Material) -> void:
-	var plano := PlaneMesh.new()
-	plano.size = Vector2(160, 60)
-	_malla(plano, m, Vector3(0, 0, -24))
+func _agua(_m: Material) -> void:
+	pass
 
-func _suelo(m: Material) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var zs: Array[float] = []
-	for i in 40: zs.append(22.0 - i * 0.7)
-	for i in 20: zs.append(-22.0 - i * 2.0)
-	var ancho := 101
-	for z in zs:
-		for i in ancho:
-			var x := (i - 50) * 1.4
-			st.add_vertex(Vector3(x, altura(x, z), z))
-	for j in zs.size() - 1:
-		for i in ancho - 1:
-			var a := j * ancho + i
-			for k: int in [a, a + ancho, a + 1, a + 1, a + ancho, a + ancho + 1]:
-				st.add_index(k)
-	var mi := _malla(st.commit(), m, Vector3.ZERO)
-	mi.name = "Suelo"
+func _suelo(_m: Material) -> void:
+	pass
 
 ## Laminas dibujadas. Cada una: [celda, lugar, ancho, alto, tono, giro].
 static func sembrar(padre: Node3D, m: Material, lista: Array) -> MultiMeshInstance3D:
@@ -272,21 +224,10 @@ func _pasto(m: Material) -> void:
 		var bajo := smoothstep(2.0, 5.5, al_arbol) * smoothstep(0.75, 1.9, senda) # nada tapa el arbol ni la senda
 		e *= lerpf(0.45, 1.0, bajo)
 		lista.append([celda, Vector3(x, y - 0.03, z), e * rng.randf_range(0.9, 1.2), e, tono, rng.randf()])
-	# Al fondo, detras de donde se empieza y a los costados, lomas de escamas.
-	for i in 260:
-		var x := rng.randf_range(-34, 34)
-		var z := rng.randf_range(17.0, 21.5) if absf(x) < 21.0 else rng.randf_range(0.0, 21.0)
-		var y := altura(x, z)
-		if y > 0.04 and _libre(x, z):
-			var e := rng.randf_range(1.2, 2.6)
-			lista.append([ESCAMAS if i % 4 else HELECHO, Vector3(x, y - 0.1, z), e * 1.2, e, rng.randf_range(0.2, 0.9), rng.randf()])
 	lista.sort_custom(func(a: Array, b: Array) -> bool: return a[1].z > b[1].z) # lo de adelante primero: tapa y no se pinta dos veces
 	sembrar(self, m, lista)
 
 func _crece(_x: float, _z: float) -> bool: # el valle tiene mas sendas
-	return true
-
-func _libre(_x: float, _z: float) -> bool: # el valle abre el paso donde la historia lo cierra
 	return true
 
 ## Del otro lado del rio: lomas lilas y plantas enormes, lejos de donde sale la luna.
@@ -311,15 +252,15 @@ func _otra_orilla(m: Material) -> void:
 	sembrar(self, m, lista)
 
 func _caja(a: Vector3, b: Vector3, m: Material) -> void:
-	_malla(Cama._blanda(b - a, 0.012), m, (a + b) * 0.5)
+	_malla(_blanda(b - a, 0.012), m, (a + b) * 0.5)
 
 func _muelle() -> void:
 	var tablas: Array[Material] = []
 	for c in [Color(0.78, 0.74, 0.84), Color(0.70, 0.66, 0.79), Color(0.85, 0.80, 0.86)]:
-		tablas.append(cosa(c, 1.0, "objeto", {"veta": 0.8}))
+		tablas.append(cosa(c, "objeto", {"veta": 0.8}))
 	var largo := 18
 	var paso := MUELLE.size.y / largo
-	var tabla := Cama._blanda(Vector3(MUELLE.size.x, 0.06, paso - 0.022), 0.012)
+	var tabla := _blanda(Vector3(MUELLE.size.x, 0.06, paso - 0.022), 0.012)
 	for i in largo:
 		var z := MUELLE.position.y + (i + 0.5) * paso
 		var t := _malla(tabla, tablas[i * 7 % 3], Vector3(sin(i * 7.3) * 0.04, MUELLE_ALTO - 0.03, z))
@@ -328,6 +269,50 @@ func _muelle() -> void:
 		_caja(Vector3(x, MUELLE_ALTO - 0.17, MUELLE.position.y + 0.05), Vector3(x + 0.12, MUELLE_ALTO - 0.06, MUELLE.end.y), tablas[1])
 		for z in [MUELLE.position.y + 0.12, 0.0]:
 			_malla(tubo([Vector3(x + 0.06, -1.2, z + 0.06), Vector3(x + 0.075, -0.2, z + 0.05), Vector3(x + 0.06, MUELLE_ALTO - 0.05, z + 0.06)], [0.075, 0.068, 0.062]), tablas[1], Vector3.ZERO)
+
+## Una caja de aristas blandas, hundida al medio si se quiere.
+static func _blanda(t: Vector3, r: float, hundido := 0.0) -> ArrayMesh:
+	var clave := [t, r, hundido]
+	if _cajas.has(clave):
+		return _cajas[clave]
+	var puntos := PackedVector3Array()
+	var normales := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var medio := t * 0.5
+	var nucleo := (medio - Vector3.ONE * r).max(Vector3.ZERO)
+	const N := 12
+	for eje in 3:
+		for lado: float in [-1.0, 1.0]:
+			var base := puntos.size()
+			for j in N + 1: # cada punto de la cara una sola vez
+				for i in N + 1:
+					var u := Vector2(i, j) / N * 2.0 - Vector2.ONE
+					var p := Vector3.ZERO
+					p[eje] = lado * medio[eje]
+					p[(eje + 1) % 3] = signf(u.x) * pow(absf(u.x), 0.7) * medio[(eje + 1) % 3]
+					p[(eje + 2) % 3] = signf(u.y) * pow(absf(u.y), 0.7) * medio[(eje + 2) % 3]
+					var dentro := p.clamp(-nucleo, nucleo)
+					var n := (p - dentro).normalized()
+					var v := dentro + n * r
+					if hundido > 0.0 and v.y > 0.0:
+						v.y -= hundido * exp(-(v.x * v.x + v.z * v.z) / 0.012)
+					puntos.append(v)
+					normales.append(n)
+			for j in N:
+				for i in N:
+					var a := base + j * (N + 1) + i
+					var q := [a, a + 1, a + N + 2, a + N + 1]
+					for k: int in ([0, 2, 1, 0, 3, 2] if lado > 0.0 else [0, 1, 2, 0, 2, 3]):
+						indices.append(q[k])
+	var todo := []
+	todo.resize(Mesh.ARRAY_MAX)
+	todo[Mesh.ARRAY_VERTEX] = puntos
+	todo[Mesh.ARRAY_NORMAL] = normales
+	todo[Mesh.ARRAY_INDEX] = indices
+	var malla := ArrayMesh.new()
+	malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, todo)
+	_cajas[clave] = malla
+	return malla
 
 ## Tubo de ancho variable por una curva suave que pasa por los puntos.
 static func tubo(puntos: Array, radios: Array, lados := 10, pasos := 6) -> ArrayMesh:
@@ -397,7 +382,7 @@ func _rulos() -> void:
 	# x, z, alto, giro, color
 	for q: Array in [[-19.0, -31.0, 13.0, 0.35, 0], [-27.0, -36.0, 17.0, -0.2, 1], [17.5, -31.5, 11.0, 3.0, 1], [25.0, -35.0, 16.0, 3.4, 0], [-39.0, -33.0, 12.0, 0.5, 2], [38.0, -32.0, 12.5, 2.9, 2],
 			[-12.5, 6.0, 4.6, 0.6, 1], [-14.5, 13.5, 6.0, 0.1, 0], [15.0, 11.0, 5.6, 3.3, 0], [13.5, 2.2, 3.6, 2.7, 2]]:
-		var m := cosa([Color(0.50, 0.57, 0.79), Color(0.66, 0.56, 0.80), Color(0.62, 0.42, 0.62)][q[4]], 1.0, "objeto", {"gajos": 1.0})
+		var m := cosa([Color(0.50, 0.57, 0.79), Color(0.66, 0.56, 0.80), Color(0.62, 0.42, 0.62)][q[4]], "objeto", {"gajos": 1.0})
 		var t := _malla(malla, m, Vector3(q[0], altura(q[0], q[1]) - 0.1, q[1]))
 		t.scale = Vector3.ONE * q[2]
 		t.rotation = Vector3(0, q[3], sin(q[0]) * 0.06)
@@ -408,7 +393,7 @@ func _rulos() -> void:
 	for q: Array in [[-6.5, -9.0, 0.34], [-8.2, -10.5, 0.20], [6.0, -11.0, 0.42], [4.4, -6.2, 0.16], [9.5, -7.0, 0.26], [-11.0, -15.0, 0.55], [12.5, -17.0, 0.65], [-4.6, 0.4, 0.13]]:
 		_malla(bola, perla, Vector3(q[0], q[2] * 0.35, q[1])).scale = Vector3.ONE * q[2] / 0.052
 
-## Bichos-semilla a la deriva, y los trazos del soplo.
+## Bichos-semilla a la deriva.
 func _en_el_aire() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
@@ -419,10 +404,6 @@ func _en_el_aire() -> void:
 		var e := rng.randf_range(0.17, 0.30) * (1.8 if z < -10.0 else 1.0)
 		bichos.append([SEMILLA, Vector3(x, maxf(altura(x, z), 0.0) + rng.randf_range(1.2, 5.0), z), e, e, rng.randf(), 0.0])
 	sembrar(self, material("semilla"), bichos)
-	var trazos := []
-	for i in 24:
-		trazos.append([SOPLO, Vector3.ZERO, 1.0, 1.0, 0.0, 0.0])
-	sembrar(self, material("viento"), trazos).extra_cull_margin = 16000
 
 ## Una hoja caida, de unos 13 cm, acostada en XZ y con la punta hacia +X.
 static func malla_hoja() -> ArrayMesh:

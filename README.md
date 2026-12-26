@@ -1,35 +1,24 @@
 <div align="center">
 
-<img src="docs/title.webp" alt="The title screen: a lilac watercolour riverbank, a dock, and a basket with apples and one tangerine" width="100%">
+<img src="docs/title.webp" alt="The title screen: a dock over a lilac watercolour river, a bridge and a tree in bloom" width="100%">
 
 # A whisper and a sigh
 
-**A short game about letting someone go without ceasing to love them.**
+**A small exploration game.**
 
-One gesture: you hold, and you let go.
+Walk around a tiny watercolour planet and photograph what you find.
 
-`Godot 4.7.2` · `Windows` · `Web` · `v1.1`
+`Godot 4.7.2` · `Windows` · `Web` · `v1.2`
 
 </div>
 
 ---
 
-## Two ways in
+## A tiny planet
 
-<table>
-<tr>
-<td width="50%" valign="top">
-<img src="docs/story.webp" alt="Louise's basket on the path to the dock. The first verse reads: Louise went swimming in the river in the morning">
-<h3>Story</h3>
-Louise walks down to the river with a basket full of apples and a tangerine. Four stanzas, about five minutes. Holding and letting go mean something different in each one.
-</td>
-<td width="50%" valign="top">
 <img src="docs/night.webp" alt="The clearing at night, under strings of lights and a tangerine moon">
-<h3>Explore</h3>
-A tiny planet with no story and no hurry. Walk straight in any direction and you come back to where you started. The day turns into night, and the moon is a tangerine.
-</td>
-</tr>
-</table>
+
+No hurry and no way to lose. Walk straight in any direction and you come back to where you started. The day turns into night, and the moon is a tangerine. You can sit down and watch the afternoon go by, put a record on, or pet the cat.
 
 ## An instant camera
 
@@ -74,30 +63,15 @@ On Windows there are shortcuts. If Godot lives somewhere else on your machine, f
 
 The plants, fish, paper and lettering are drawn by a script, `luna/arte.py`; the sound is generated in code; the objects are built in code and painted by shaders.
 
-**Story**
-- `juego.tscn`, `luna/juego.gd`: the story, step by step. `luna/louise.gd`: pose, gestures and crying.
-- `luna/mundo.gd`, `luna/arbol.gd`, `luna/cama.gd`: the places. `luna/sonido.gd`: the sound.
-- `HISTORIA.md`: the whole story, written out. **It gives everything away.**
-
-**Explore**
-- `explorar.tscn`, `luna/explorar.gd`: walking, the hour, holding and letting go.
-- `luna/valle.gd`: the map. All its sums happen on a flat 160 x 160 m map that repeats; `luna/planeta.gdshaderinc` bends it into a sphere around whoever looks. `luna/zonas.gdshaderinc`: the colours of the six places.
+- `explorar.tscn`, `luna/explorar.gd`: the title, walking, the hour, holding and letting go.
+- `luna/valle.gd`: the map. All its sums happen on a flat 160 x 160 m map that repeats; `luna/planeta.gdshaderinc` bends it into a sphere around whoever looks. `luna/zonas.gdshaderinc`: the colours of the six places. `luna/mundo.gd`: the base it grows from.
+- `luna/pasto.res`: where every plant goes, worked out in advance so the game opens faster. If you change the map, rebuild it with `godot --headless --path . -s luna/hornear.gd`.
 - `luna/instantanea.gd`: the instant camera. `luna/visor.gd`: the viewfinder, the shutter and the photo; its times are the constants at the top. `luna/revelado.gdshader`: the developing.
 - `luna/brujula.gd`: the compass. `luna/mariposas.gd`, `luna/peces.gd`: butterflies and fish.
-- `luna/fotos.gd`: the list of things to find and the photos on disk. `luna/album.gd`: the album. `luna/vistas/`: its sketches of what is still to be found.
+- `luna/fotos.gd`: the list of things to find and the photos on disk. `luna/album.gd`, `luna/cuaderno.gd`: the album. `luna/vistas/`: its sketches of what is still to be found.
+- `luna/pantalla.gd`: title and words on screen. `luna/menu.gd`: menus, options and keybinding. `luna/piezas.gd`: the paper pieces. `luna/sonido.gd`: the sound.
+- `test_explorar.gd`: the test `PROBAR.bat` runs.
 
-**Shared**
-- `luna/pantalla.gd`: title, verses, voices and marks. `luna/menu.gd`: menus, options, keybinding and the save file. `luna/cuaderno.gd`, `luna/piezas.gd`: the memory gallery and the paper pieces.
-- `luna/arte.py`: `python luna/arte.py plantas2 peces brujula` redraws those sheets.
-- `modelos/ella/`: Louise. `modelos/sora/`: Sora.
-- `test_juego.gd`, `test_explorar.gd`: the tests `PROBAR.bat` runs.
-
-Each stanza is a checkpoint, saved in `user://a_whisper_and_a_sigh.cfg`. Photos go to `user://photos`; the album has a button that opens the folder.
-
-`main.tscn`, `main.gd`, `test.gd` and `head.html` are the earlier prototype, 93.7, which gave the repository its name. They are left out of the export.
+Settings are saved in `user://a_whisper_and_a_sigh.cfg`. Photos go to `user://photos`; the album has a button that opens the folder.
 
 </details>
-
-## Credits
-
-Sora's body is based on "Akane", by minto_akayama (CC0).

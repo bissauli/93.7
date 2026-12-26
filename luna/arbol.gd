@@ -13,7 +13,7 @@ func _ready() -> void:
 	add_child(_copa)
 	add_child(_matas)
 	var mundo: Mundo = get_parent()
-	var corteza := Mundo.cosa(Color(0.53, 0.45, 0.62), 1.0, "objeto", {"veta": 0.4})
+	var corteza := Mundo.cosa(Color(0.53, 0.45, 0.62), "objeto", {"veta": 0.4})
 	# puntos y anchos de cada rama; las puntas se enroscan apenas
 	for r: Array in [
 			[[Vector3(-0.04, -0.15, 0), Vector3(0.07, 0.35, 0.03), Vector3(0.12, 0.9, 0.04), Vector3(-0.02, 1.35, 0.02), Vector3(0.02, 1.9, 0)], [0.23, 0.15, 0.125, 0.115, 0.08]],

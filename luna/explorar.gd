@@ -1,5 +1,5 @@
 extends Node3D
-# Explorar: el valle entero, sin historia ni apuro. El gesto es el mismo: sostener levanta la camara y soltar saca la foto.
+# El juego: el titulo sobre el planetita y despues el valle entero, sin apuro. El gesto es el mismo: sostener levanta la camara y soltar saca la foto.
 
 const Menu := preload("res://luna/menu.gd")
 const LUZ := Color(0.98, 0.92, 0.84)
@@ -19,6 +19,7 @@ var zoom := 0.0
 var foco := "" # lo de la lista que esta en la mira
 var fotos := 0 # las de esta salida
 var listo := false
+var en_titulo := true # el mundo ya esta puesto detras del titulo: Explore no carga nada
 
 var mundo: Valle
 var mariposas: Mariposas
@@ -47,6 +48,7 @@ var _buscar := 0.0
 var _musica := 0.0
 var _tuvo_mouse := false
 var _perdona := false
+var _llegada: Tween # del titulo a los ojos de quien camina
 var _nada := Node3D.new() # para las marcas que no son una cosa
 var _clic: AudioStreamPlayer
 var _motor: AudioStreamPlayer
@@ -68,34 +70,53 @@ func _ready() -> void:
 	add_child(sonido)
 	_sonidos()
 	cam = Camera3D.new()
-	cam.fov = 64
+	cam.fov = 62
 	cam.near = 0.05
 	cam.far = 400
-	cam.position = mundo.en(0, 9.0, OJOS)
+	cam.position = Vector3(0.0, 4.5, 9.0) # alto: desde el suelo la curva taparia el rio
+	cam.rotation = Vector3(-0.14, 0, 0)
 	add_child(cam)
 	ui = Pantalla.new()
 	ui.color = LUZ
 	add_child(ui)
-	ui.letras[0].get_parent().visible = false
-	(ui.get("_mancha") as Control).visible = false
+	for c: Control in [ui.letras[0].get_parent(), ui.get("_mancha")]: # el titulo sube para dejarle lugar a los papelitos
+		c.anchor_top = 0.215
+		c.anchor_bottom = 0.215
 	brujula = Brujula.new()
 	add_child(brujula)
 	visor = Visor.new()
 	add_child(visor)
 	visor.motor.connect(func() -> void: _motor.play())
+	brujula.visible = false
 	menu = Menu.new()
-	menu.en_valle = true
 	add_child(menu)
 	menu.seguir.connect(seguir)
 	menu.al_titulo.connect(salir)
+	menu.explorar.connect(empezar)
 	for f: Array in Fotos.LISTA:
 		if Fotos.tiene(f[0]):
 			_encontradas[f[0]] = true
 			if f[2] < 6: brujula.vistas[f[2]] = true # donde ya hay una foto, ya se estuvo
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	create_tween().tween_property(ui, "fundido", 0.0, 1.6).set_trans(Tween.TRANS_SINE)
+	menu.ir("titulo")
+
+## Del titulo al valle: las letras se vuelan y la camara baja hasta donde se empieza a caminar.
+func empezar() -> void:
+	if not en_titulo or _llegada: return
+	menu.ir("")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED # en la web solo se puede pedir durante el clic
+	_perdona = true
 	sonido.empezar()
-	create_tween().tween_property(ui, "fundido", 0.0, 2.4).set_trans(Tween.TRANS_SINE)
-	listo = true
+	ui.volar_titulo()
+	_llegada = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	_llegada.tween_property(cam, "position", mundo.en(0, 9.0, OJOS), 1.6)
+	_llegada.tween_property(cam, "rotation", Vector3(pitch, yaw, 0), 1.6)
+	_llegada.tween_property(cam, "fov", 64.0, 1.6)
+	_llegada.chain().tween_callback(func() -> void:
+		en_titulo = false
+		reloj = 0.0
+		listo = true)
 
 # ---------- sonidos de aca ----------
 func _sonidos() -> void:
@@ -180,7 +201,7 @@ func _luz(dt: float) -> void:
 		nubes.append(Vector3(Mundo.LUNA_LADO + lado * (0.52 + 0.19 * i) + sin(reloj * 0.01 + i) * 0.03, 0.20 + 0.06 * (i % 3), 0.12 + 0.02 * (i % 3)))
 	mundo.poner("nubes", nubes)
 	var brisa := 0.10 + 0.10 * sin(reloj * 0.23)
-	mundo.avanzar(dt, 1.0 - dia, dia, 0.0, cam.position)
+	mundo.avanzar(1.0 - dia, dia, cam.position)
 	var lejos_del_rio := smoothstep(6.0, 34.0, mundo.al_rio(cam.position))
 	_musica = move_toward(_musica, 1.0 if musica else 0.0, dt * 0.5)
 	var cerca := smoothstep(34.0, 6.0, cam.position.distance_to(mundo.disco.global_position))
@@ -363,18 +384,19 @@ func sacar() -> void:
 	cam.fov *= 0.965
 	visor.disparar(ImageTexture.create_from_image(im), f[1] if f.size() else " ")
 	if e != OK:
-		ui.voz("The photo couldn't be saved (%s)." % error_string(e), Pantalla.LOUISE, 4.0)
+		ui.voz("The photo couldn't be saved (%s)." % error_string(e), Pantalla.CIRUELA, 4.0)
 	elif nueva:
 		_encontradas[id] = true
 		sonido.nota()
 		if _encontradas.size() == Fotos.LISTA.size():
-			ui.voz("That's all of it. I'll show you everything.", Pantalla.LOUISE, 6.0)
+			ui.voz("That's all of it. I'll show you everything.", Pantalla.CIRUELA, 6.0)
 		else:
-			ui.voz(f[3], Pantalla.LOUISE, 3.6)
+			ui.voz(f[3], Pantalla.CIRUELA, 3.6)
 	_sacando = false
 
 # ---------- moverse ----------
 func _unhandled_input(e: InputEvent) -> void:
+	if en_titulo: return
 	if e.is_action_pressed("ui_cancel"):
 		pausar()
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -423,6 +445,13 @@ func _parar() -> void:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	reloj += dt
+	if en_titulo: # el mundo vive, pero todavia no hay nadie caminando
+		mundo.vivir(dt, cam.position, false)
+		mariposas.vivir(dt, cam.position, 0.0)
+		peces.vivir(dt, cam.position)
+		hora = 0.40
+		_luz(dt)
+		return
 	if OS.has_feature("web"): # Esc suelta el mouse sin avisarle al juego
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: _tuvo_mouse = true
 		elif _tuvo_mouse:
@@ -442,7 +471,7 @@ func _process(dt: float) -> void:
 		brujula.vistas[z] = true
 		if not _vistas.has(z):
 			_vistas[z] = true
-			ui.verso(Valle.NOMBRES[z], "", 2.6)
+			ui.verso(Valle.NOMBRES[z], 2.6)
 
 # ---------- pausa ----------
 func _notification(que: int) -> void:
@@ -467,9 +496,9 @@ func seguir() -> void:
 	_perdona = true
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func salir() -> void:
+func salir() -> void: # al titulo: el valle se arma de nuevo, como recien abierto
 	listo = false
 	set_process(false)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().change_scene_to_file.call_deferred("res://juego.tscn")
+	get_tree().reload_current_scene.call_deferred()

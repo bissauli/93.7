@@ -1,10 +1,6 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled;
 #include "res://luna/cielo.gdshaderinc"
-uniform vec4 ondas[8]; // x, z, edad, fuerza
-uniform vec3 soplo_pos;
-uniform vec3 soplo_dir = vec3(0.0, 0.0, -1.0);
-uniform float soplo = 0.0;
 varying vec3 mundo;
 varying vec2 plano; // en el planeta, el lugar en el mapa sin repetir
 
@@ -32,19 +28,7 @@ void fragment() {
 	vec2 p = plano;
 	vec2 a = texture(papel, p * vec2(redondo ? 0.0375 : 0.035, 0.10) + vec2(-TIME * 0.012, TIME * 0.006)).gb - vec2(0.42, 0.5);
 	float b = texture(papel, p.yx * vec2(0.16, redondo ? 0.08125 : 0.08) + vec2(TIME * 0.010, -TIME * 0.018)).g - 0.42;
-	vec3 s = mundo - soplo_pos;
-	float viento = soplo * smoothstep(0.75, 0.97, dot(normalize(s), soplo_dir)) * smoothstep(17.0, 3.0, length(s));
-	float c = texture(papel, p * 0.30 - soplo_dir.xz * TIME * 0.5).g - 0.42;
-	vec2 pend = vec2(b * 0.05, a.x * 0.16 + b * 0.08) + viento * c * 0.35;
-	float anillo = 0.0;
-	for (int i = 0; i < 8; i++) {
-		vec2 d = p - ondas[i].xy;
-		float l = length(d) + 0.001;
-		float t = l - ondas[i].z * 0.75;
-		float o = sin(t * 16.0) * exp(-t * t * 9.0) * ondas[i].w * exp(-ondas[i].z * 0.8);
-		pend += d / l * o;
-		anillo = max(anillo, smoothstep(0.045, 0.085, o + b * 0.02));
-	}
+	vec2 pend = vec2(b * 0.05, a.x * 0.16 + b * 0.08);
 	vec3 n = normalize(vec3(-pend.x, 1.0, -pend.y));
 	vec3 r = reflect(v, n);
 	r.y = abs(r.y);
@@ -61,8 +45,8 @@ void fragment() {
 	float paso = 0.16 * exp2(floor(nivel));
 	vec2 pp = p + pend * vec2(0.3, 0.9);
 	float raya = mix(olas(pp, paso, TIME), olas(pp, paso * 2.0, TIME), fract(nivel));
-	raya = max(raya * (0.55 + 0.45 * viento), anillo);
+	raya *= 0.55;
 	vec3 tinta = mix(vec3(0.62, 0.65, 0.88), vec3(0.17, 0.17, 0.36), dia); // de noche las rayas son de papel
 	col = mix(col, tinta, raya * mix(0.42, 0.62, dia));
-	ALBEDO = velar(col, lejos);
+	ALBEDO = col;
 }

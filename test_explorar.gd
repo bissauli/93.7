@@ -1,5 +1,5 @@
 extends SceneTree
-# Explorar, sin ventana: del titulo al planetita, la vuelta entera caminando hacia los dos lados, las 35 fotos sacadas
+# El juego sin ventana: del titulo al planetita, la vuelta entera caminando hacia los dos lados, las 35 fotos sacadas
 # desde donde se puede llegar a pie, sentarse, el disco, el gato, la pausa, el album y la salida.
 # Las fotos van a una carpeta propia: nunca se tocan las de quien juega.
 var m
@@ -32,17 +32,19 @@ func run() -> void:
 	var Menu: GDScript = load("res://luna/menu.gd")
 	Menu.archivo = archivo
 	Fotos.carpeta = carpeta
-	change_scene_to_file("res://juego.tscn")
+	change_scene_to_file("res://explorar.tscn")
 	await esperar(1.5)
 	m = current_scene
-	ver(Mundo.radio == 0.0, "la historia es plana")
+	ver(m.en_titulo and m.menu.pagina == "titulo" and palabras() == ["Explore", "Photos", "Options", "Exit"], "arranca en el titulo: " + str(palabras()))
+	ver(Mundo.radio > 0.0, "con el planetita ya puesto detras")
+	horno()
+	var antes := Time.get_ticks_msec()
+	var escena: Node = m
 	tocar("Explore")
-	for i in 300:
-		await process_frame
-		if current_scene and current_scene.scene_file_path == "res://explorar.tscn": break
-	m = current_scene
-	ver(m.scene_file_path == "res://explorar.tscn" and Mundo.radio > 0.0, "Explore abre el planetita")
-	await esperar(1.0)
+	await process_frame
+	ver(current_scene == escena and Time.get_ticks_msec() - antes < 300, "Explore no carga nada (%d ms)" % (Time.get_ticks_msec() - antes))
+	await esperar(2.5)
+	ver(not m.en_titulo and m.listo and m.cam.position.distance_to(m.mundo.en(0, 9.0, 1.45)) < 0.1, "la camara baja hasta donde se camina")
 	relieve()
 	print("LA VUELTA AL MUNDO")
 	# Por las sendas, hacia el fondo, y de vuelta por el puente.
@@ -62,8 +64,8 @@ func run() -> void:
 	tocar("Exit to main menu")
 	await esperar(1.5)
 	m = current_scene
-	ver(m.scene_file_path == "res://juego.tscn" and m.menu.pagina == "titulo" and not paused, "vuelve al titulo")
-	ver(Mundo.radio == 0.0, "y el mundo vuelve a ser plano")
+	ver(m.en_titulo and m.menu.pagina == "titulo" and not paused, "vuelve al titulo")
+	ver(Mundo.radio > 0.0 and m.brujula.visible == false, "con el planetita detras y sin brujula")
 	limpiar()
 	print("RESULTADO: ", "TODO OK" if fallas.is_empty() else "FALLA " + str(fallas))
 	quit(0 if fallas.is_empty() else 1)
@@ -73,6 +75,10 @@ func limpiar() -> void: # solo lo que hizo esta prueba
 	if DirAccess.dir_exists_absolute(carpeta):
 		for f in DirAccess.get_files_at(carpeta): DirAccess.remove_absolute(ProjectSettings.globalize_path(carpeta + "/" + f))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(carpeta))
+
+func horno() -> void: # las plantas guardadas tienen que ser las que saldrian hoy
+	var hecho: Dictionary = load(Valle.HORNO).get_meta("pasto")
+	ver(hecho == m.mundo.sortear_pasto(), "pasto.res esta al dia")
 
 func relieve() -> void:
 	print("RELIEVE")

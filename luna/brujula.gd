@@ -19,7 +19,6 @@ var adelante := -1 # la zona hacia la que se mira
 var vistas := {} # las conocidas van en color; las otras, a lapiz
 var a := 0.0
 var _giro := 0.0
-var _ojo := Vector2.ZERO
 var _va: Array[Vector2] = [] # hacia donde queda cada una, en metros del mapa
 var _ve := PackedFloat32Array() # cuanto se ve cada dibujito
 var _aca := PackedFloat32Array() # 1 = se esta ahi: baja al pie del aro
@@ -90,7 +89,6 @@ func vivir(dt: float, p: Vector2, giro: float, cuanto: float, dia: float, tarde:
 	a = cuanto
 	visible = a > 0.01
 	_giro = giro
-	_ojo = p
 	zona = Valle.zona(p)
 	adelante = -1
 	var mejor := 0.30 # radianes
@@ -142,7 +140,7 @@ func _aro() -> void:
 	n = Vector2(n.x, n.y * chato) * R * ARO
 	_abajo.draw_circle(n, 10.0, Color(Pantalla.PAPEL, a), true, -1.0, true)
 	var w := Pantalla.LETRA.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-	_abajo.draw_string(Pantalla.LETRA, n + Vector2(-w * 0.5, 7.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(Pantalla.LOUISE, a))
+	_abajo.draw_string(Pantalla.LETRA, n + Vector2(-w * 0.5, 7.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(Pantalla.CIRUELA, a))
 
 func lugar(i: int) -> Vector3:
 	var n := en_la_bola(girado(_va[i], _giro))

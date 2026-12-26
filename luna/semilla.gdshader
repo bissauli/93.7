@@ -3,8 +3,6 @@ render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 // Los bichos-semilla que van a la deriva. Aletean a pocos cuadros por segundo, como dibujados.
 #include "res://luna/dibujo.gdshaderinc"
 uniform sampler2D plantas : repeat_disable, filter_linear_mipmap;
-uniform vec3 soplo_dir = vec3(0.0, 0.0, -1.0);
-uniform float soplo = 0.0;
 varying vec2 lugar;
 varying float lejos;
 varying float tono;
@@ -14,7 +12,6 @@ void vertex() {
 	float fase = INSTANCE_CUSTOM.z;
 	float t = TIME * (0.16 + 0.10 * fase) + fase * 40.0;
 	raiz += vec3(sin(t) * 1.6 + sin(t * 2.3) * 0.5, sin(t * 1.7) * 0.35, cos(t * 0.8) * 1.4);
-	raiz += soplo_dir * soplo * (0.5 + 0.5 * sin(TIME * 3.0 + fase * 30.0)) * 0.5;
 	float cuadro = floor(TIME * 5.0 + fase * 11.0);
 	float inclina = -0.55 * cos(t) + 0.15 * sin(cuadro * 2.4) + 0.5;
 	vec3 lado = vec3(VIEW_MATRIX[0].x, VIEW_MATRIX[1].x, VIEW_MATRIX[2].x);

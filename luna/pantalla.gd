@@ -1,21 +1,19 @@
 class_name Pantalla
 extends CanvasLayer
-## Titulo, versos, voces, la marca de lo que se puede hacer ahora y los fundidos.
+## Titulo, nombres de lugar, frases, la marca de lo que se puede hacer ahora y los fundidos.
 
 const LETRA := preload("res://luna/letra.ttf")
 const TINTA := Color(0.125, 0.105, 0.20)
 const PAPEL := Color(0.965, 0.96, 0.945)
 const MANDARINA := Color(0.98, 0.55, 0.17)
-# De quien es la voz: ciruela para ella, azul para la sombra.
-const LOUISE := Color(0.43, 0.14, 0.33)
-const FANTASMA := Color(0.17, 0.27, 0.55)
+const CIRUELA := Color(0.43, 0.14, 0.33) # las frases
 
 var fundido := 1.0
 var color := Color(0.055, 0.04, 0.075)
 var marca := "" # palabra de la marca; vacia = no hay
 var marca_en := Vector3.ZERO
 var marca_lleno := 0.0
-## Lo que se resalta mientras hay marca. Vacio: se busca solo la cosa chica mas cercana a marca_en.
+## Lo que se resalta mientras hay marca.
 var resalta: Node3D:
 	set(v):
 		resalta = v
@@ -24,7 +22,6 @@ var letras: Array[Label] = []
 var _capa: ShaderMaterial
 var _mancha: ColorRect
 var _verso := Label.new()
-var _traduccion := Label.new()
 var _voz := Label.new()
 var _dibujo := Control.new()
 var _marca_a := 0.0
@@ -51,8 +48,7 @@ func _ready() -> void:
 	_dibujo.draw.connect(_marcar)
 	add_child(_dibujo)
 	_texto(_verso, 0.800, 37, TINTA)
-	_texto(_traduccion, 0.862, 25, Color(TINTA, 0.85))
-	_texto(_voz, 0.905, 33, LOUISE)
+	_texto(_voz, 0.905, 33, CIRUELA)
 	_titulo("A whisper and a sigh")
 	_resalte = _material("resalte")
 
@@ -123,9 +119,8 @@ func _mostrar(l: Label, texto: String, dura: float) -> void:
 	tw.tween_interval(dura)
 	tw.tween_property(l, "modulate:a", 0.0, 1.1)
 
-func verso(texto: String, traduccion: String, dura := 5.0) -> void:
+func verso(texto: String, dura := 5.0) -> void:
 	_mostrar(_verso, texto, dura)
-	_mostrar(_traduccion, traduccion, dura)
 
 func voz(texto: String, quien: Color, dura := 3.2) -> void:
 	_voz.add_theme_color_override("font_color", quien)
@@ -161,26 +156,13 @@ func _resaltar() -> void:
 	_brillan.clear()
 	if marca == "":
 		return
-	var de: Node = resalta if is_instance_valid(resalta) else get_parent()
-	if de == null:
+	if not is_instance_valid(resalta):
 		return
-	var todas := de.find_children("*", "MeshInstance3D", true, false)
-	if de is MeshInstance3D:
-		todas.append(de)
-	if de == resalta:
-		for g: MeshInstance3D in todas:
-			_brillan.append(g)
-	else:
-		var mejor: MeshInstance3D
-		var cerca := 0.20
-		for g: MeshInstance3D in todas:
-			var caja := g.global_transform * g.get_aabb()
-			var d := caja.get_center().distance_to(marca_en)
-			if g.is_visible_in_tree() and g.skin == null and caja.get_longest_axis_size() < 0.4 and caja.get_longest_axis_size() > 0.05 and d < cerca:
-				cerca = d
-				mejor = g
-		if mejor != null:
-			_brillan.append(mejor)
+	var todas := resalta.find_children("*", "MeshInstance3D", true, false)
+	if resalta is MeshInstance3D:
+		todas.append(resalta)
+	for g: MeshInstance3D in todas:
+		_brillan.append(g)
 	for g in _brillan:
 		g.material_overlay = _resalte
 

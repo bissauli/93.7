@@ -754,9 +754,9 @@ def acuarela(entra, sale, s):
     todo *= (0.975 + 0.05 * nubes(380, 13))[..., None]
     cv2.imwrite(sale, np.clip(todo * 255, 0, 255).astype(np.uint8), [cv2.IMWRITE_WEBP_QUALITY, 90])
 
-def recuerdos():
-    """Uso: python luna/arte.py recuerdos <carpeta con un PNG cuadrado del juego por recuerdo> [recuerdos | vistas]"""
-    va = os.path.join(AQUI, sys.argv[3] if len(sys.argv) > 3 else "recuerdos")
+def vistas():
+    """Uso: python luna/arte.py vistas <carpeta con un PNG cuadrado del juego por cosa>"""
+    va = os.path.join(AQUI, "vistas")
     os.makedirs(va, exist_ok=True)
     for k, f in enumerate(sorted(os.listdir(sys.argv[2]))):
         if f.endswith(".png"):
@@ -858,4 +858,4 @@ def letra():
 
 if __name__ == "__main__":
     que = sys.argv[1:] or ["letra", "papel", "plantas", "icono"]
-    for q in que[:1] if que[0] == "recuerdos" else que: globals()[q]()
+    for q in que[:1] if que[0] == "vistas" else que: globals()[q]()

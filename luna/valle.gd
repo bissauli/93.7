@@ -32,6 +32,7 @@ const FLORA := [
 	[[1, RAMAS, 0.6, 1.1], [0, HELECHO, 0.5, 1.0], [0, MATA, 0.4, 0.8], [1, PENACHO, 0.6, 1.1], [1, HONGOS, 0.3, 0.55], [0, CAMPANAS, 0.4, 0.7]],
 	[[1, TREBOLES, 0.4, 0.7], [0, MATA, 0.4, 0.75], [1, MARGARITAS, 0.45, 0.8], [0, HELECHO, 0.5, 1.0], [1, TREBOLES, 0.5, 0.8], [1, LAVANDA, 0.5, 0.9]]]
 
+static var _mallas := {} # medidas -> bola o rollo ya hechos
 var bultos: Array[Vector3] = [] # x, z, radio: lo que no se atraviesa
 var sujetos := {} # id -> [Node3D o Vector3, radio]: lo que vale una foto
 var gestos: Array[Dictionary] = [] # lo que se puede hacer de cerca: {en, palabra, hace, ojos, giro}
@@ -56,10 +57,11 @@ const CIERVA := [Vector3(-46, 0, 94), Vector3(-30, 0, 98), Vector3(-52, 0, 82), 
 
 func _init() -> void:
 	super()
+	_mallas.clear()
 	radio = RADIO
 	RenderingServer.global_shader_parameter_set("planeta", Vector4(1.0 / RADIO, LADO, 0, 0))
 
-func _exit_tree() -> void: # la historia es plana
+func _exit_tree() -> void:
 	radio = 0.0
 	RenderingServer.global_shader_parameter_set("planeta", Vector4.ZERO)
 
@@ -76,7 +78,72 @@ func _ready() -> void:
 	_gris()
 	_verde()
 	_puente()
+	_juntar()
 	_repartir()
+
+## Las piezas quietas de un mismo color que cuelgan de la misma cosa se dibujan de una sola vez.
+func _juntar() -> void:
+	var sueltas := {} # lo que alguien busca despues: queda como esta
+	for s: Array in sujetos.values(): sueltas[s[0]] = true
+	for g: Dictionary in gestos: sueltas[g.en] = true
+	var grupos := {} # [padre, material] -> piezas
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var m := mi.material_override as ShaderMaterial
+		if mi.get_parent() == self or mi.get_child_count() > 0 or sueltas.has(mi) or not String(mi.name).begins_with("@") or m == null or not m.shader.resource_path.get_file() in ["objeto.gdshader", "oxido.gdshader"]:
+			continue
+		grupos.get_or_add([mi.get_parent(), m], []).append(mi)
+	for clave: Array in grupos:
+		var piezas: Array = grupos[clave]
+		if piezas.size() < 2: continue
+		_pon(clave[0], _unir(piezas), clave[1])
+		for mi: MeshInstance3D in piezas: mi.free()
+
+## Una sola malla. CUSTOM0 guarda el lugar de cada punto en su pieza, para que el lapiz no cambie (w = 2 lo avisa).
+static func _unir(piezas: Array) -> ArrayMesh:
+	var puntos := PackedVector3Array()
+	var normales := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var propios := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	var leidas := {} # malla -> sus datos, que varias piezas repiten
+	for mi: MeshInstance3D in piezas:
+		if not leidas.has(mi.mesh):
+			leidas[mi.mesh] = (mi.mesh as PrimitiveMesh).get_mesh_arrays() if mi.mesh is PrimitiveMesh else mi.mesh.surface_get_arrays(0)
+		var a: Array = leidas[mi.mesh]
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var t := mi.transform
+		var base := puntos.size()
+		puntos.append_array(t * v)
+		normales.append_array(Transform3D(t.basis.inverse().transposed()) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+		if a[Mesh.ARRAY_TEX_UV] != null:
+			uvs.append_array(a[Mesh.ARRAY_TEX_UV])
+		else:
+			uvs.resize(puntos.size())
+		var propio := Transform3D(Basis.from_scale(t.basis.get_scale().abs())) * v
+		var k := propios.size()
+		propios.resize(k + v.size() * 4)
+		for p in propio:
+			propios[k] = p.x
+			propios[k + 1] = p.y
+			propios[k + 2] = p.z
+			propios[k + 3] = 2.0
+			k += 4
+		var ind: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var al_reves := t.basis.determinant() < 0.0
+		var n := indices.size()
+		indices.resize(n + ind.size())
+		for i in ind.size():
+			indices[n + i] = base + ind[i + [0, 1, -1][i % 3] if al_reves else i]
+	var todo := []
+	todo.resize(Mesh.ARRAY_MAX)
+	todo[Mesh.ARRAY_VERTEX] = puntos
+	todo[Mesh.ARRAY_NORMAL] = normales
+	todo[Mesh.ARRAY_TEX_UV] = uvs
+	todo[Mesh.ARRAY_CUSTOM0] = propios
+	todo[Mesh.ARRAY_INDEX] = indices
+	var malla := ArrayMesh.new()
+	malla.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, todo, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return malla
 
 # ---------- la vuelta ----------
 ## Una distancia, por el lado mas corto de la vuelta.
@@ -213,7 +280,6 @@ static func zona(p: Vector2) -> int:
 	return z
 
 func _suelo(m: Material) -> void:
-	(m as ShaderMaterial).shader = load("res://luna/suelo_valle.gdshader")
 	var v := PackedVector4Array()
 	for s: Array in SENDAS:
 		v.append(Vector4(s[0].x, s[0].y, s[1].x, s[1].y))
@@ -250,9 +316,6 @@ func _agua(m: Material) -> void: # un rio que da toda la vuelta
 		_malla(_cuadra(-80.0 + i * 20.0, -30.0, 20.0, 34.0, 16, func(_x: float, _z: float) -> float: return 0.0), m, Vector3.ZERO)
 
 # ---------- plantas ----------
-func _libre(_x: float, _z: float) -> bool: # las lomas de la historia cerraban el paso: aca se abre
-	return false
-
 func _crece(x: float, z: float) -> bool:
 	return senda(Vector2(x, z)) > (0.85 if z > 0.0 else 2.0) and not PUENTE.grow(1.0).has_point(Vector2(x, z))
 
@@ -263,20 +326,34 @@ func _hojas(lamina: int, alcance := 1000.0) -> ShaderMaterial:
 	m.set_shader_parameter("alcance", alcance)
 	return m
 
+## Las plantas salen siempre iguales, y sortearlas tarda: quedan calculadas en HORNO (se rehace con luna/hornear.gd).
+const HORNO := "res://luna/pasto.res"
+
 func _pasto(m: Material) -> void:
 	(m as ShaderMaterial).shader = load("res://luna/pasto_valle.gdshader")
 	super(m)
-	for i in 6:
-		donde_flores.append(PackedVector3Array())
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 29
+	var hecho: Dictionary = load(HORNO).get_meta("pasto") if ResourceLoader.exists(HORNO) else sortear_pasto()
+	donde_flores.assign(hecho.flores)
 	var cerca := [_hojas(0, 40.0), _hojas(1, 40.0)]
 	var lejos := [_hojas(0, 100.0), _hojas(1, 100.0)]
+	var parcelas: Dictionary = hecho.parcelas
+	for clave: Array in parcelas:
+		var lista: Array = parcelas[clave]
+		var mi := sembrar(self, (lejos if clave[2] else cerca)[clave[1]], lista)
+		mi.visibility_range_end = (100.0 if clave[2] else 40.0) + 13.0
+
+## {parcelas: {[celda, lamina, grande]: plantas}, flores: por zona, donde se posan las mariposas}
+func sortear_pasto() -> Dictionary:
+	var flores: Array[PackedVector3Array] = []
+	for i in 6:
+		flores.append(PackedVector3Array())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 29
 	var parcelas := {} # [celda del mapa, lamina, grande] -> plantas; lo que esta lejos no se dibuja
 	for i in 60000:
 		var x := rng.randf_range(-80, 80)
 		var z := rng.randf_range(-44, 116)
-		if z < -1.5 and z > -26.0 or absf(x) < 20.5 and z > -2.0 and z < 17.5 or PUENTE.grow(0.5).has_point(Vector2(x, z)): # la pradera de la historia ya esta plantada
+		if z < -1.5 and z > -26.0 or absf(x) < 20.5 and z > -2.0 and z < 17.5 or PUENTE.grow(0.5).has_point(Vector2(x, z)): # la pradera de la base ya esta plantada
 			continue
 		var p := Vector2(x, z)
 		var s := senda(p)
@@ -308,18 +385,15 @@ func _pasto(m: Material) -> void:
 		var grande := rng.randf() < 0.045 and s > 2.6 and campo > 8.0
 		if grande:
 			e *= rng.randf_range(1.9, 2.9)
-		elif donde_flores[zn].size() < 260 and rng.randf() < 0.12:
-			donde_flores[zn].append(Vector3(x, y + e * 0.80, z))
+		elif flores[zn].size() < 260 and rng.randf() < 0.12:
+			flores[zn].append(Vector3(x, y + e * 0.80, z))
 		if y < 0.30 and zn == ORILLA and rng.randf() < 0.6:
 			f = [0, JUNCOS]
 		var clave := [Vector2i(floori(x / 18.0), floori(z / 18.0)), f[0], grande]
 		if not parcelas.has(clave):
 			parcelas[clave] = []
 		parcelas[clave].append([f[1], Vector3(x, y - 0.03, z), e * rng.randf_range(0.95, 1.2), e, clampf(0.5 + mancha * 1.1 + rng.randf_range(-0.28, 0.28), 0.0, 1.0), rng.randf()])
-	for clave: Array in parcelas:
-		var lista: Array = parcelas[clave]
-		var mi := sembrar(self, (lejos if clave[2] else cerca)[clave[1]], lista)
-		mi.visibility_range_end = (100.0 if clave[2] else 40.0) + 13.0
+	return {"parcelas": parcelas, "flores": flores}
 
 func _en_el_aire() -> void:
 	super()
@@ -355,27 +429,33 @@ func en(x: float, z: float, sube := 0.0) -> Vector3:
 	return Vector3(x, altura(x, z) + sube, z)
 
 static func bola(r: float, achata := 1.0) -> SphereMesh:
+	var clave := Vector2(r, achata)
+	if _mallas.has(clave): return _mallas[clave]
 	var s := SphereMesh.new()
 	s.radius = r
 	s.height = r * 2.0 * achata
 	s.radial_segments = 22
 	s.rings = 11
+	_mallas[clave] = s
 	return s
 
 static func rollo(r: float, alto: float, arriba := -1.0) -> CylinderMesh:
+	var clave := Vector3(r, alto, arriba)
+	if _mallas.has(clave): return _mallas[clave]
 	var c := CylinderMesh.new()
 	c.bottom_radius = r
 	c.top_radius = arriba if arriba >= 0.0 else r
 	c.height = alto
 	c.radial_segments = 26
 	c.rings = 1
+	_mallas[clave] = c
 	return c
 
 static func liston(t: Vector3) -> ArrayMesh:
-	return Cama._blanda(t, minf(minf(t.x, t.y), t.z) * 0.25)
+	return _blanda(t, minf(minf(t.x, t.y), t.z) * 0.25)
 
 static func oxido(tono: Color, sombra: Color, corteza := 0.0) -> ShaderMaterial:
-	return Mundo.cosa(tono, 1.0, "oxido", {"sombra": Vector3(sombra.r, sombra.g, sombra.b), "corteza": corteza})
+	return Mundo.cosa(tono, "oxido", {"sombra": Vector3(sombra.r, sombra.g, sombra.b), "corteza": corteza})
 
 func _halos(lista: Array, tono: Color) -> void:
 	var m := material("luz")
@@ -390,7 +470,7 @@ func _sentarse(donde: Vector3, ojos: Vector3, giro: float) -> void:
 func _arbolito(p: Vector3, alto: float, giro: float, copa: Color, hojas: Array, tonos: int) -> void:
 	var t := _nodo(p, giro)
 	t.scale = Vector3.ONE * alto / 4.0
-	_pon(t, _tronco_malla(), Mundo.cosa(Color(0.56, 0.47, 0.55), 1.0, "objeto", {"veta": 0.4}))
+	_pon(t, _tronco_malla(), Mundo.cosa(Color(0.56, 0.47, 0.55), "objeto", {"veta": 0.4}))
 	for b: Array in [[Vector3(0.1, 3.0, 0), 1.15], [Vector3(-0.8, 2.6, 0.3), 0.80], [Vector3(0.95, 2.55, -0.25), 0.85]]:
 		_pon(t, bola(b[1], 0.8), Mundo.cosa(copa), b[0])
 		var n := int(95 * b[1])
@@ -419,7 +499,7 @@ func _copas(hojas: Array, uno: Color, dos: Color, tres: Color) -> void:
 func _faroles() -> void:
 	var halos := []
 	var poste := tubo([Vector3(0, -0.3, 0), Vector3(0.03, 0.6, 0), Vector3(0.0, 1.25, 0), Vector3(0.10, 1.48, 0), Vector3(0.24, 1.46, 0)], [0.045, 0.036, 0.030, 0.024, 0.016])
-	var papel_ := Mundo.cosa(Color(1.0, 0.93, 0.76), 1.0, "objeto", {"gajos": 0.6})
+	var papel_ := Mundo.cosa(Color(1.0, 0.93, 0.76), "objeto", {"gajos": 0.6})
 	for i in SENDAS.size():
 		var a: Vector2 = SENDAS[i][0]
 		var ab: Vector2 = SENDAS[i][1] - a
@@ -444,7 +524,7 @@ func _rio() -> void:
 	sujetos.dock = [Vector3(0, MUELLE_ALTO, -0.6), 2.2]
 	sujetos.appletree = [arbol.position + Vector3(0, 2.3, 0), 2.0]
 	sujetos.curls = [en(15.0, 11.0, 3.6), 2.2]
-	# La mandarina sigue donde Louise la dejo.
+	# Una mandarina en el muelle.
 	var fruta := _pon(self, bola(0.055, 0.93), Mundo.cosa(Color(1.0, 0.55, 0.14)), Vector3(0.43, MUELLE_ALTO + 0.05, -2.28))
 	_pon(fruta, bola(0.018, 0.3), Mundo.cosa(Color(0.25, 0.46, 0.26)), Vector3(0.01, 0.052, 0))
 	_bote = _nodo(Vector3(-6.2, 0.02, -3.4), 0.55)
@@ -465,7 +545,7 @@ func _rio() -> void:
 			var a := i * 11 + j
 			for k: int in [a, a + 11, a + 1, a + 1, a + 11, a + 12]: st.add_index(k)
 	st.generate_normals()
-	_pon(_bote, st.commit(), Mundo.cosa(Color(0.94, 0.90, 0.93), 1.0, "objeto", {"veta": 0.5}))
+	_pon(_bote, st.commit(), Mundo.cosa(Color(0.94, 0.90, 0.93), "objeto", {"veta": 0.5}))
 	for lado: int in [0, 10]:
 		var filo := []
 		var anchos := []
@@ -474,7 +554,7 @@ func _rio() -> void:
 			anchos.append(0.032)
 		_pon(_bote, tubo(filo, anchos, 8, 3), Mundo.cosa(Color(0.62, 0.50, 0.76)))
 	for z: float in [-0.45, 0.55]:
-		_pon(_bote, liston(Vector3(1.05, 0.05, 0.24)), Mundo.cosa(Color(0.78, 0.70, 0.84), 1.0, "objeto", {"veta": 0.8}), Vector3(0, 0.20, z))
+		_pon(_bote, liston(Vector3(1.05, 0.05, 0.24)), Mundo.cosa(Color(0.78, 0.70, 0.84), "objeto", {"veta": 0.8}), Vector3(0, 0.20, z))
 	var remo := tubo([Vector3(0, 0, -1.1), Vector3(0, 0, 0), Vector3(0, 0, 0.9)], [0.02, 0.022, 0.022], 8, 2)
 	for lado: float in [-1.0, 1.0]:
 		var r := _pon(_bote, remo, Mundo.cosa(Color(0.80, 0.70, 0.78)), Vector3(lado * 0.16, 0.33, 0.15), Vector3(0.05, lado * 0.16, 0))
@@ -527,7 +607,7 @@ func _claro() -> void:
 	for i in 5:
 		_pon(manta, liston(Vector3(0.17, 0.012, 2.21)), Mundo.cosa([Color(0.95, 0.62, 0.52), Color(0.72, 0.66, 0.88), Color(0.98, 0.78, 0.44)][i % 3]), Vector3(-1.16 + i * 0.58, 0.028, 0))
 	for a: Array in [[Vector3(-1.05, 0.13, 0.72), Color(0.78, 0.70, 0.92), 0.3], [Vector3(-0.35, 0.13, 0.86), Color(0.99, 0.74, 0.62), -0.2], [Vector3(1.05, 0.12, 0.62), Color(0.66, 0.80, 0.72), 0.5]]:
-		_pon(manta, Cama._blanda(Vector3(0.52, 0.20, 0.46), 0.095), Mundo.cosa(a[1]), a[0], Vector3(0.10, a[2], 0))
+		_pon(manta, _blanda(Vector3(0.52, 0.20, 0.46), 0.095), Mundo.cosa(a[1]), a[0], Vector3(0.10, a[2], 0))
 	# Dos tazas.
 	var tazas := Node3D.new()
 	manta.add_child(tazas)
@@ -603,7 +683,7 @@ func _pergamino() -> void:
 		var s := Node3D.new()
 		add_child(s)
 		s.position = arriba + Vector3(0, q[2], 0)
-		_pon(s, bola(q[2], 0.92), Mundo.cosa(Color(1.0, 0.80, 0.38), 1.0, "objeto", {"gajos": 0.35}))
+		_pon(s, bola(q[2], 0.92), Mundo.cosa(Color(1.0, 0.80, 0.38), "objeto", {"gajos": 0.35}))
 		_pon(s, bola(q[2] * 0.42), Mundo.cosa(Color(0.36, 0.25, 0.20)), Vector3(-0.55, 0, 0.55).normalized() * q[2] * 0.68)
 		for i in 12: # rayitos
 			var a := TAU * i / 12.0
@@ -621,7 +701,7 @@ func _pergamino() -> void:
 			[[Vector3(-0.72, 1.75, 0.05), Vector3(-1.05, 1.85, 0.2), Vector3(-1.12, 2.35, 0.2)], [0.07, 0.07, 0.06]]]:
 		brazos.append(tubo(r[0], r[1], 10, 4))
 	var fruta := [Vector3(-0.03, 3.05, 0), Vector3(-0.72, 2.42, 0.05), Vector3(0.68, 2.76, -0.05), Vector3(-1.12, 2.44, 0.2)]
-	var pardo := Mundo.cosa(Color(0.55, 0.38, 0.24), 1.0, "objeto", {"gajos": 0.5})
+	var pardo := Mundo.cosa(Color(0.55, 0.38, 0.24), "objeto", {"gajos": 0.5})
 	var lugares := [[42, 47, 1.5], [44, 51, 1.0], [38.5, 50, 0.8], [47, 49.5, 1.25], [55, 36, 1.1], [60, 33, 1.4], [51, 28, 0.9], [38, 32, 1.2], [64, 53, 1.3], [52, 56, 1.0], [30, 33, 0.9], [57, 61, 1.2]]
 	for q: Array in lugares:
 		var t := _nodo(en(q[0], q[1]), q[0] * 1.7)
@@ -632,7 +712,7 @@ func _pergamino() -> void:
 	sujetos.orchard = [en(42, 47, 2.6), 2.4]
 	# Una puerta sin casa.
 	var puerta := _nodo(en(33.5, 39.0), -0.95)
-	var marco := Mundo.cosa(Color(0.70, 0.46, 0.28), 1.0, "objeto", {"veta": 0.5})
+	var marco := Mundo.cosa(Color(0.70, 0.46, 0.28), "objeto", {"veta": 0.5})
 	for x: float in [-0.56, 0.56]: _pon(puerta, liston(Vector3(0.13, 2.35, 0.16)), marco, Vector3(x, 1.10, 0))
 	_pon(puerta, liston(Vector3(1.40, 0.15, 0.20)), marco, Vector3(0, 2.32, 0))
 	_pon(puerta, liston(Vector3(1.30, 0.10, 0.40)), marco, Vector3(0, 0.0, 0))
@@ -833,7 +913,7 @@ func _gris() -> void:
 	h.add_child(_hamaca)
 	_hamaca.position = Vector3(0, 2.52, 0)
 	for x: float in [-0.30, 0.30]: _pon(_hamaca, tubo([Vector3(x, 0, 0), Vector3(x, -2.0, 0)], [0.013, 0.013], 6, 3), Mundo.cosa(Color(0.40, 0.38, 0.46)))
-	_pon(_hamaca, liston(Vector3(0.74, 0.05, 0.27)), Mundo.cosa(Color(0.99, 0.87, 0.46), 1.0, "objeto", {"veta": 0.6}), Vector3(0, -2.0, 0))
+	_pon(_hamaca, liston(Vector3(0.74, 0.05, 0.27)), Mundo.cosa(Color(0.99, 0.87, 0.46), "objeto", {"veta": 0.6}), Vector3(0, -2.0, 0))
 	for lado: float in [-1.0, 1.0]:
 		var f := h.transform * Vector3(lado * 1.3, 0, 0)
 		bultos.append(Vector3(f.x, f.z, 0.5))
@@ -883,7 +963,7 @@ func _cierva() -> void:
 
 # ---------- la loma verde ----------
 func _verde() -> void:
-	var tabla := Mundo.cosa(Color(0.92, 0.84, 0.66), 1.0, "objeto", {"veta": 0.8})
+	var tabla := Mundo.cosa(Color(0.92, 0.84, 0.66), "objeto", {"veta": 0.8})
 	var hierro := Mundo.cosa(Color(0.24, 0.42, 0.38))
 	var b := _nodo(en(LOMA.x, LOMA.y), 0.0)
 	for i in 3: _pon(b, liston(Vector3(1.7, 0.045, 0.13)), tabla, Vector3(0, 0.46, -0.15 + i * 0.15))
@@ -949,7 +1029,7 @@ func _puente() -> void:
 		var z := PUENTE.position.y + (i + 0.5) * PUENTE.size.y / tablas
 		var cae := atan2(_alto_puente(z - 0.2) - _alto_puente(z + 0.2), 0.4)
 		st.append_from(tabla, 0, Transform3D(Basis(Vector3.RIGHT, cae) * Basis(Vector3.UP, sin(i * 4.1) * 0.02), Vector3(22 + sin(i * 7.3) * 0.04, _alto_puente(z) - 0.035, z)))
-	_pon(n, st.commit(), Mundo.cosa(Color(0.80, 0.74, 0.86), 1.0, "objeto", {"veta": 0.8}))
+	_pon(n, st.commit(), Mundo.cosa(Color(0.80, 0.74, 0.86), "objeto", {"veta": 0.8}))
 	var madera := Mundo.cosa(Color(0.64, 0.55, 0.76))
 	for x: float in [PUENTE.position.x - 0.05, PUENTE.end.x + 0.05]:
 		var baranda := []

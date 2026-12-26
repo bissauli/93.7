@@ -1,4 +1,4 @@
-// El planetita de Explorar. x = 1 / radio (0 = plano, como en la historia), y = metros hasta volver al mismo lugar.
+// El planetita de Explorar. x = 1 / radio (0 = plano), y = metros hasta volver al mismo lugar.
 global uniform vec4 planeta;
 
 // La copia mas cercana a quien mira: el mapa se repite y no tiene bordes.

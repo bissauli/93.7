@@ -82,5 +82,5 @@ vec3 cielo(vec3 d, float detalle, float reloj) {
 	nube = mix(nube, TINTA, 0.75 * rulo * smoothstep(0.55, 0.75, densa));
 	nube = mix(nube, TINTA, 0.85 * smoothstep(0.425, 0.385, densa));
 	noche = mix(noche, nube, 0.985 * smoothstep(0.32, 0.40, densa));
-	return mix(mix(noche, alba, dia), BLANCO, bruma);
+	return mix(noche, alba, dia);
 }

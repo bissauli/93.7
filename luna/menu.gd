@@ -1,25 +1,19 @@
 extends CanvasLayer
-## El menu del principio (Story y Explore), la hoja de la pausa, las opciones, las teclas y lo que se guarda. Las piezas estan en piezas.gd.
+## El menu del principio, la hoja de la pausa, las opciones, las teclas y lo que se guarda. Las piezas estan en piezas.gd.
 
-signal elegir(estrofa: int)
 signal seguir
-signal recargar
 signal al_titulo
 signal explorar
 
-const CAPITULOS := ["The morning", "The waterline", "Do not cry", "The apple tree"]
 # accion: [como se llama, tecla primaria, secundaria]; un boton del mouse se guarda en negativo
 const TECLAS := {"adelante": ["Move forward", KEY_W, KEY_UP], "izquierda": ["Move left", KEY_A, KEY_LEFT], "derecha": ["Move right", KEY_D, KEY_RIGHT],
 	"atras": ["Move backward", KEY_S, KEY_DOWN], "sostener": ["Hold", -MOUSE_BUTTON_LEFT, KEY_SPACE], "correr": ["Run", KEY_SHIFT, 0]}
 const RATON := {MOUSE_BUTTON_LEFT: "Left Mouse Button", MOUSE_BUTTON_RIGHT: "Right Mouse Button", MOUSE_BUTTON_MIDDLE: "Middle Mouse Button", MOUSE_BUTTON_XBUTTON1: "Mouse Button 4", MOUSE_BUTTON_XBUTTON2: "Mouse Button 5"}
 static var archivo := "user://a_whisper_and_a_sigh.cfg"
 
-var en := 0 # donde se sigue: la ultima estrofa empezada; 0 = nada para seguir
-var alcanzada := 0
 var volumen := 1.0
 var mouse := 1.0
 var completa := true
-var recuerdos: Array[String] = [] # los ya vividos
 var teclas := {} # accion -> [primaria, secundaria]
 
 var hoja := Control.new() # el papel de la pausa y las opciones
@@ -27,11 +21,9 @@ var _fondo := ColorRect.new()
 var _centro := CenterContainer.new() # etiquetas del titulo
 var _lista := CenterContainer.new() # renglones de la hoja
 var _version: Piezas.Etiqueta
-var pagina := "" # "", titulo, historia, capitulos, pausa, opciones, teclas, recuerdos, fotos
+var pagina := "" # "", titulo, pausa, opciones, teclas, fotos
 var _pila: Array[String] = []
-var cuaderno := Cuaderno.new()
 var album := Album.new()
-var en_valle := false # la pausa de Explorar es otra
 var _pluma := Piezas.Pluma.new()
 var _espera := [] # [accion, cual, casilla] mientras se elige una tecla
 
@@ -48,15 +40,9 @@ func _ready() -> void:
 	_llenar(hoja, _pluma)
 	_llenar(hoja, _lista)
 	_llenar(self, _centro)
-	_llenar(self, cuaderno)
-	cuaderno.mouse_filter = Control.MOUSE_FILTER_STOP
-	cuaderno.volver.connect(atras)
 	_llenar(self, album)
 	album.mouse_filter = Control.MOUSE_FILTER_STOP
 	album.volver.connect(atras)
-	cuaderno.salir.connect(func():
-		if "pausa" in _pila: seguir.emit()
-		else: _raiz("titulo"))
 	_centro.anchor_top = 0.35
 	_centro.anchor_bottom = 0.97
 	_version = Piezas.Etiqueta.new("v " + str(ProjectSettings.get_setting("application/config/version", "1.0")), 3, 24)
@@ -83,16 +69,9 @@ func _process(_dt: float) -> void:
 func leer() -> void:
 	var c := ConfigFile.new()
 	c.load(archivo) # si no esta o esta roto quedan los valores de fabrica
-	en = clampi(int(_numero(c, "story", "at", 0)), 0, 4)
-	alcanzada = clampi(maxi(int(_numero(c, "story", "reached", 0)), en), 0, 4)
 	volumen = clampf(_numero(c, "options", "volume", 1.0), 0.0, 1.0)
 	mouse = clampf(_numero(c, "options", "mouse", 1.0), 0.25, 2.5)
 	completa = _numero(c, "options", "fullscreen", 0.0 if OS.has_feature("web") else 1.0) > 0.5
-	recuerdos.clear()
-	var vistos: Variant = c.get_value("story", "memories", [])
-	if vistos is Array:
-		for id: String in Recuerdos.ids():
-			if id in vistos: recuerdos.append(id)
 	for a: String in TECLAS:
 		var v: Variant = c.get_value("keys", a, [])
 		teclas[a] = [TECLAS[a][1], TECLAS[a][2]]
@@ -109,9 +88,7 @@ func _numero(c: ConfigFile, seccion: String, clave: String, si_no: float) -> flo
 
 func guardar() -> void:
 	var c := ConfigFile.new()
-	c.set_value("story", "at", en)
-	c.set_value("story", "reached", alcanzada)
-	c.set_value("story", "memories", recuerdos)
+	c.load(archivo) # lo que haya de mas se conserva
 	for a: String in teclas:
 		c.set_value("keys", a, teclas[a])
 	c.set_value("options", "volume", volumen)
@@ -120,16 +97,6 @@ func guardar() -> void:
 	var e := c.save(archivo)
 	if e != OK:
 		push_warning("could not save: " + error_string(e))
-
-func llegar(estrofa: int) -> void: # 0 = termino
-	en = estrofa
-	alcanzada = maxi(alcanzada, estrofa)
-	guardar()
-
-func recordar(id: String) -> void:
-	if not id in recuerdos:
-		recuerdos.append(id)
-		guardar()
 
 func _aplicar_teclas() -> void:
 	for a: String in teclas:
@@ -181,10 +148,6 @@ func abrir(a: String) -> void:
 	_pila.append(pagina)
 	ir(a)
 
-func _raiz(a: String) -> void:
-	_pila.clear()
-	ir(a)
-
 func ir(a: String) -> void:
 	pagina = a
 	_espera = []
@@ -200,13 +163,9 @@ func ir(a: String) -> void:
 	_pluma.manchas = a != "teclas" # que no tapen la tabla
 	_pluma.queue_redraw()
 	_lista.offset_right = -190.0 if a == "teclas" else 0.0
-	cuaderno.visible = a == "recuerdos"
 	album.visible = a == "fotos"
 	_version.visible = a == "titulo"
 	if a == "":
-		return
-	if a == "recuerdos":
-		cuaderno.abrir(recuerdos)
 		return
 	if a == "fotos":
 		album.mostrar()
@@ -217,33 +176,15 @@ func ir(a: String) -> void:
 	var web := OS.has_feature("web")
 	match a:
 		"titulo":
-			_palabra(col, "Story", abrir.bind("historia"))
 			_palabra(col, "Explore", func(): explorar.emit())
 			_palabra(col, "Photos", abrir.bind("fotos"))
 			_palabra(col, "Options", abrir.bind("opciones"))
 			if not web:
 				_palabra(col, "Exit", func(): get_tree().quit())
-		"historia":
-			if en > 0:
-				_palabra(col, "Continue", func(): elegir.emit(en))
-			_palabra(col, "New game", func(): elegir.emit(1))
-			if alcanzada > 0:
-				_palabra(col, "Chapters", abrir.bind("capitulos"))
-			_palabra(col, "Memories", abrir.bind("recuerdos"))
-			_palabra(col, "Back", atras)
-		"capitulos":
-			for i in alcanzada:
-				_palabra(col, CAPITULOS[i], func(): elegir.emit(i + 1))
-			_palabra(col, "Back", atras)
 		"pausa":
 			_palabra(col, "Resume game", func(): seguir.emit())
-			if en_valle:
-				_palabra(col, "Photos", abrir.bind("fotos"))
-			else:
-				_palabra(col, "Memories", abrir.bind("recuerdos"))
+			_palabra(col, "Photos", abrir.bind("fotos"))
 			_palabra(col, "Settings", abrir.bind("opciones"))
-			if not en_valle:
-				_palabra(col, "Reload last checkpoint", func(): recargar.emit())
 			_palabra(col, "Exit to main menu", func(): al_titulo.emit())
 		"opciones":
 			var v := Piezas.Deslizador.new("Volume", volumen)
@@ -334,7 +275,7 @@ func _de_fabrica() -> void:
 	ir("teclas")
 
 func atras() -> void:
-	if pagina == "recuerdos" and cuaderno.cerrar_uno() or pagina == "fotos" and album.cerrar_uno():
+	if pagina == "fotos" and album.cerrar_uno():
 		return
 	if pagina in ["opciones", "teclas"]:
 		guardar()

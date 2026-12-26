@@ -23,5 +23,5 @@ void fragment() {
 	float r = length(q);
 	float grano = texture(papel, q * 0.4).g;
 	float a = 0.55 * smoothstep(1.0, 0.0, r + (grano - 0.45) * 0.35) * smoothstep(1.0, 0.8, r) + smoothstep(0.20, 0.12, r);
-	ALBEDO = tono * a * fuerza * (1.0 - bruma);
+	ALBEDO = tono * a * fuerza;
 }
