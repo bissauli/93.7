@@ -9,9 +9,9 @@ void vertex() {
 	vec3 raiz = envolver(MODEL_MATRIX[3].xyz, CAMERA_POSITION_WORLD);
 	float mide = length(MODEL_MATRIX[0].xyz);
 	float f = INSTANCE_CUSTOM.z;
-	float t = TIME * (0.20 + 0.15 * f) + f * 50.0;
+	float t = AHORA * (0.20 + 0.15 * f) + f * 50.0;
 	raiz += vec3(sin(t) + sin(t * 2.7) * 0.4, sin(t * 1.9) * 0.45, cos(t * 1.3)) * INSTANCE_CUSTOM.x;
-	float late = mix(1.0, smoothstep(-0.2, 0.9, sin(TIME * (0.9 + f) + f * 40.0)), step(0.01, INSTANCE_CUSTOM.x));
+	float late = mix(1.0, smoothstep(-0.2, 0.9, sin(AHORA * (0.9 + f) + f * 40.0)), step(0.01, INSTANCE_CUSTOM.x));
 	fuerza = late * mix(1.0, INSTANCE_CUSTOM.y, dia);
 	q = vec2(VERTEX.x, VERTEX.y - 0.5) * 2.0;
 	vec3 lado = vec3(VIEW_MATRIX[0].x, VIEW_MATRIX[1].x, VIEW_MATRIX[2].x);

@@ -11,12 +11,17 @@ const CINTA := Color(0.95, 0.86, 0.60, 0.62)
 class Tocable extends Button:
 	var palabra := ""
 	var cuerpo := 40
+	var lapiz := true # suena como un lapiz
 	func _init(t: String, c: int) -> void:
 		palabra = t
 		cuerpo = c
 		for s in ["normal", "hover", "pressed", "focus", "hover_pressed", "disabled"]:
 			add_theme_stylebox_override(s, StyleBoxEmpty.new())
-		mouse_entered.connect(grab_focus)
+		mouse_entered.connect(func() -> void:
+			if has_focus() and lapiz: Lapiz.pasar()
+			grab_focus())
+		focus_entered.connect(func() -> void: if lapiz: Lapiz.pasar())
+		pressed.connect(func() -> void: if lapiz: Lapiz.elegir())
 		focus_entered.connect(queue_redraw)
 		focus_exited.connect(queue_redraw)
 	func ancho(t := palabra, c := cuerpo) -> float:

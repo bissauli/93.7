@@ -19,7 +19,7 @@ const LAGO_ALTO := 2.15
 const LOMA := Vector2(-50, 36)
 const CAMPO := Vector2(2, 50)
 const DESPEJADO := [Vector3(47, 35.1, 3.2), Vector3(33.5, 39, 2.4), Vector3(-43, 85, 2.4), Vector3(-27.6, 81.6, 1.6), Vector3(-29.5, 90.5, 1.8),
-	Vector3(21.5, 101.5, 4.5), Vector3(-46, 94, 3.4), Vector3(-30, 98, 3.4), Vector3(-52, 82, 3.4), Vector3(-38, 104, 3.4)] # x, z, radio: nada tapa lo que se viene a ver
+	Vector3(21.5, 101.5, 4.5), Vector3(24.4, 98.5, 2.7), Vector3(-46, 94, 3.4), Vector3(-30, 98, 3.4), Vector3(-52, 82, 3.4), Vector3(-38, 104, 3.4)] # x, z, radio: nada tapa lo que se viene a ver
 
 # Celdas de plantas2.png
 enum { CORAL = 4, OLITAS, AMAPOLAS, MARGARITAS, LAVANDA, TREBOLES, OJOS, CANDELABRO, HONGOS, RAMAS, ESPIGAS, PENACHO }
@@ -35,9 +35,9 @@ const FLORA := [
 static var _mallas := {} # medidas -> bola o rollo ya hechos
 var bultos: Array[Vector3] = [] # x, z, radio: lo que no se atraviesa
 var sujetos := {} # id -> [Node3D o Vector3, radio]: lo que vale una foto
+var sujetos_quietos: Array[Node3D] = [] # la huella del muelle
 var gestos: Array[Dictionary] = [] # lo que se puede hacer de cerca: {en, palabra, hace, ojos, giro}
 var donde_flores: Array[PackedVector3Array] = [] # por zona, donde se posan las mariposas
-var disco: Node3D
 var gato: Node3D
 var cierva: Node3D
 var _plantas2: Texture2D
@@ -48,11 +48,12 @@ var _barrilete: Node3D
 var _hilo_ := Vector3.ZERO
 var _hamaca: Node3D
 var _molinos: Array[Node3D] = []
-var _ballena: Node3D
-var _cola: Node3D
+var _ballena: Ballena
+var _boca := 0.0 # adonde va: 1 = abierta
 var _borrar := 0.0
 var _cierva_en := 0
 var _lejos_t := 0.0
+var calma := 0.0 # segundos en que la cierva no se asusta
 const CIERVA := [Vector3(-46, 0, 94), Vector3(-30, 0, 98), Vector3(-52, 0, 82), Vector3(-38, 0, 104)]
 
 func _init() -> void:
@@ -164,7 +165,7 @@ func visto(p: Vector3) -> Vector3:
 	return doblar(cerca(p), ojo)
 
 var ojo := Vector3(0, 0, 13)
-var _partes := [] # [nodo, posicion, centro, medio ancho]: cada cosa se dibuja en su copia mas cercana
+var _partes := [] # [nodo, posicion, centro, medio ancho, piezas, piso y techo, margen]: cada cosa se dibuja en su copia mas cercana
 var _repartido := Vector3.INF
 
 func _caja_de(n: Node3D, t: Transform3D) -> AABB:
@@ -187,7 +188,10 @@ func _repartir() -> void:
 			n.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
 			continue
 		var c := a.get_center()
-		_partes.append([n, n.position, Vector2(c.x, c.z), ancho * 0.71])
+		var piezas := n.find_children("*", "GeometryInstance3D", true, false).filter(func(x): return not x is CPUParticles3D)
+		if n is GeometryInstance3D: piezas.append(n)
+		for g: GeometryInstance3D in piezas: g.lod_bias = 128.0 # con la caja justa Godot las simplificaria de lejos
+		_partes.append([n, n.position, Vector2(c.x, c.z), ancho * 0.71, piezas, Vector2(a.position.y, a.end.y), 20.0])
 	for n: Node3D in [_bote, _barquito, _barrilete, _barrilete.get_meta("hilo"), cierva]: _caja_de(n, n.transform)
 	acercar(ojo)
 
@@ -199,7 +203,27 @@ func acercar(quien: Vector3) -> void:
 	for q: Array in _partes:
 		var vuelta: Vector2 = ((o - q[2]) / LADO).round() * LADO
 		q[0].position = q[1] + Vector3(vuelta.x, 0, vuelta.y)
-		q[0].visible = o.distance_to(q[2] + vuelta) < 72.0 + q[3] # mas alla lo tapa el horizonte
+		var d: float = o.distance_to(q[2] + vuelta)
+		q[0].visible = d < 72.0 + q[3] and d - q[3] - 2.0 < _horizonte(q[5].y) # mas alla lo tapa el planeta
+		if not q[0].visible: continue
+		var m := _se_corre(d + q[3] + 2.0, q[5])
+		if m != q[6]:
+			q[6] = m
+			for g: GeometryInstance3D in q[4]: g.extra_cull_margin = m
+
+## Hasta donde asoma algo de esa altura. El planeta tapa por lo menos lo que taparia una bola del radio del fondo del rio.
+func _horizonte(alto: float) -> float:
+	var bola := RADIO - 0.9 - (ojo.y - 1.0) # 1 m de mas: agacharse, los escalones y lo que se hunde
+	var punta := RADIO + alto + 1.5 - ojo.y # 1.5: el viento y lo que se mece
+	return RADIO * (acos(clampf(bola / (RADIO + 0.6), -1.0, 1.0)) + acos(clampf(bola / maxf(punta, bola), -1.0, 1.0)))
+
+## Cuanto puede moverse algo al curvarse el suelo: de cerca casi nada. Con un margen justo, lo que queda atras no se dibuja.
+func _se_corre(l: float, alto: Vector2) -> float:
+	var m := 0.0
+	for y: float in [alto.x, alto.y]:
+		var p := Vector3(ojo.x + l, y, ojo.z)
+		m = maxf(m, doblar(p, ojo).distance_to(p))
+	return 4.0 + (ceilf(m) if m < 8.0 else ceilf(m / 4.0) * 4.0) # 4 = el viento, las laminas que giran y lo que se mueve
 
 # ---------- relieve ----------
 ## Ruido que da la vuelta: en los ultimos metros se funde con el del otro lado.
@@ -406,6 +430,33 @@ func _en_el_aire() -> void:
 		var e := rng.randf_range(0.16, 0.28)
 		bichos.append([SEMILLA, Vector3(x, altura(x, z) + rng.randf_range(1.4, 5.5), z), e, e, rng.randf(), 0.0])
 	sembrar(self, material("semilla"), bichos)
+	_meteoros()
+
+## Laminas en el cielo; todo lo demas lo hace el shader. De dia no pintan nada, pero quedan: que la primera noche no se trabe.
+func _meteoros() -> void:
+	const CUANTOS := 90
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1986
+	var q := QuadMesh.new()
+	q.size = Vector2(1, 2)
+	q.center_offset = Vector3(0.5, 0, 0)
+	q.subdivide_width = 7
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = q
+	mm.instance_count = CUANTOS
+	for i in CUANTOS:
+		mm.set_instance_transform(i, Transform3D())
+		mm.set_instance_custom_data(i, Color(i, rng.randf_range(4.0, 9.5), rng.randf(), 1.0 if i % 9 == 0 else rng.randf_range(0.0, 0.45)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = material("meteoro")
+	mi.material_override.render_priority = 1 # despues del cielo, que se pinta en la misma pasada
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 16000
+	mi.custom_aabb = AABB(Vector3.ONE * -1e5, Vector3.ONE * 2e5)
+	cupula.add_child(mi) # va con quien mira
 
 # ---------- piezas ----------
 func _pon(padre: Node, malla: Mesh, m: Material, p := Vector3.ZERO, giro := Vector3.ZERO) -> MeshInstance3D:
@@ -416,6 +467,12 @@ func _pon(padre: Node, malla: Mesh, m: Material, p := Vector3.ZERO, giro := Vect
 	mi.rotation = giro
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	padre.add_child(mi)
+	return mi
+
+## Una pieza de objetos.py, a su medida.
+func _modelo(padre: Node3D, cual: String, mide: float, tono := Color.WHITE, p := Vector3.ZERO) -> MeshInstance3D:
+	var mi := Modelo.poner(padre, cual, tono, p)
+	mi.scale = Vector3.ONE * mide
 	return mi
 
 func _nodo(p: Vector3, giro := 0.0) -> Node3D:
@@ -456,6 +513,20 @@ static func liston(t: Vector3) -> ArrayMesh:
 
 static func oxido(tono: Color, sombra: Color, corteza := 0.0) -> ShaderMaterial:
 	return Mundo.cosa(tono, "oxido", {"sombra": Vector3(sombra.r, sombra.g, sombra.b), "corteza": corteza})
+
+## Un casete para levantar. Los que ya se tienen no estan mas.
+func _dejar(id: String, padre: Node3D, p: Vector3, giro: Vector3, ancho: float) -> void:
+	if Musica.tiene(id): return
+	var c := Cinta.new(id)
+	padre.add_child(c)
+	c.position = p
+	c.rotation = giro
+	c.scale = Vector3.ONE * ancho
+	gestos.append({"en": c, "palabra": "pick up the tape", "hace": "cinta", "id": id})
+
+func levantar(g: Dictionary) -> void:
+	gestos.erase(g)
+	g.en.visible = false
 
 func _halos(lista: Array, tono: Color) -> void:
 	var m := material("luz")
@@ -499,7 +570,6 @@ func _copas(hojas: Array, uno: Color, dos: Color, tres: Color) -> void:
 func _faroles() -> void:
 	var halos := []
 	var poste := tubo([Vector3(0, -0.3, 0), Vector3(0.03, 0.6, 0), Vector3(0.0, 1.25, 0), Vector3(0.10, 1.48, 0), Vector3(0.24, 1.46, 0)], [0.045, 0.036, 0.030, 0.024, 0.016])
-	var papel_ := Mundo.cosa(Color(1.0, 0.93, 0.76), "objeto", {"gajos": 0.6})
 	for i in SENDAS.size():
 		var a: Vector2 = SENDAS[i][0]
 		var ab: Vector2 = SENDAS[i][1] - a
@@ -510,8 +580,9 @@ func _faroles() -> void:
 				continue
 			var f := _nodo(en(q.x, q.y), atan2(n.y, -n.x))
 			_pon(f, poste, Mundo.cosa(Color(0.42, 0.36, 0.48)))
-			_pon(f, bola(0.13, 1.2), papel_, Vector3(0.24, 1.29, 0))
-			halos.append([0.0, f.transform * Vector3(0.24, 1.29 - 0.55, 0) + Vector3(0, 0.55, 0), 1.5, 1.5, 0.10, 0.0])
+			var l := _modelo(f, "farol", 0.58, Color.WHITE, Vector3(0.24, 1.215, 0))
+			l.rotation = Vector3(0.05 * sin(q.x), q.y, 0.05 * cos(q.y * 3.0))
+			halos.append([0.0, f.transform * Vector3(0.24, 1.215 - 0.55, 0) + Vector3(0, 0.55, 0), 1.5, 1.5, 0.10, 0.0])
 			bultos.append(Vector3(q.x, q.y, 0.2))
 	_halos(halos, Color(1.0, 0.66, 0.32))
 
@@ -524,41 +595,18 @@ func _rio() -> void:
 	sujetos.dock = [Vector3(0, MUELLE_ALTO, -0.6), 2.2]
 	sujetos.appletree = [arbol.position + Vector3(0, 2.3, 0), 2.0]
 	sujetos.curls = [en(15.0, 11.0, 3.6), 2.2]
+	# Un hombrecito de piedras apiladas, bajo el manzano.
+	var s := _nodo(en(6.9, 4.5), -1.15)
+	var tono := [Color(0.70, 0.67, 0.78), Color(0.80, 0.76, 0.82), Color(0.62, 0.61, 0.74)]
+	for q: Array in [[Vector3(-0.12, 0.10, 0), Vector3(0.17, 0.26, 0.18), 0.05], [Vector3(0.12, 0.10, 0.01), Vector3(0.19, 0.26, 0.17), -0.04], [Vector3(0.01, 0.275, 0), Vector3(0.46, 0.11, 0.26), 0.05],
+			[Vector3(-0.01, 0.45, 0), Vector3(0.31, 0.25, 0.23), -0.06], [Vector3(0.02, 0.62, 0.01), Vector3(0.68, 0.10, 0.21), 0.07], [Vector3(0, 0.70, 0), Vector3(0.15, 0.08, 0.14), 0.0], [Vector3(0.01, 0.82, 0.01), Vector3(0.25, 0.20, 0.21), -0.09]]:
+		_pon(s, _blanda(q[1], minf(q[1].y, q[1].x) * 0.42), Mundo.cosa(tono[int(q[0].y * 100) % 3]), q[0], Vector3(0, q[2] * 2.0, q[2]))
+	bultos.append(Vector3(6.9, 4.5, 0.35))
+	_dejar("stoneman", s, Vector3(0.03, 0.105, 0.25), Vector3(-0.32, 0.06, 0.03), 0.32)
 	# Una mandarina en el muelle.
-	var fruta := _pon(self, bola(0.055, 0.93), Mundo.cosa(Color(1.0, 0.55, 0.14)), Vector3(0.43, MUELLE_ALTO + 0.05, -2.28))
-	_pon(fruta, bola(0.018, 0.3), Mundo.cosa(Color(0.25, 0.46, 0.26)), Vector3(0.01, 0.052, 0))
-	_bote = _nodo(Vector3(-6.2, 0.02, -3.4), 0.55)
-	var pts := PackedVector3Array()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 17:
-		var u := i / 16.0
-		var w := 0.58 * pow(sin(PI * lerpf(0.06, 0.97, u)), 0.55)
-		var sube := 0.30 + 0.24 * pow(absf(u - 0.5) * 2.0, 2.4)
-		for j in 11:
-			var a := PI * j / 10.0
-			pts.append(Vector3(-cos(a) * w, sube - sin(a) * (sube + 0.16) * pow(sin(PI * lerpf(0.10, 0.92, u)), 0.4), (u - 0.5) * 3.0))
-			st.set_uv(Vector2(u, j / 10.0))
-			st.add_vertex(pts[-1])
-	for i in 16:
-		for j in 10:
-			var a := i * 11 + j
-			for k: int in [a, a + 11, a + 1, a + 1, a + 11, a + 12]: st.add_index(k)
-	st.generate_normals()
-	_pon(_bote, st.commit(), Mundo.cosa(Color(0.94, 0.90, 0.93), "objeto", {"veta": 0.5}))
-	for lado: int in [0, 10]:
-		var filo := []
-		var anchos := []
-		for i in range(0, 17, 2):
-			filo.append(pts[i * 11 + lado])
-			anchos.append(0.032)
-		_pon(_bote, tubo(filo, anchos, 8, 3), Mundo.cosa(Color(0.62, 0.50, 0.76)))
-	for z: float in [-0.45, 0.55]:
-		_pon(_bote, liston(Vector3(1.05, 0.05, 0.24)), Mundo.cosa(Color(0.78, 0.70, 0.84), "objeto", {"veta": 0.8}), Vector3(0, 0.20, z))
-	var remo := tubo([Vector3(0, 0, -1.1), Vector3(0, 0, 0), Vector3(0, 0, 0.9)], [0.02, 0.022, 0.022], 8, 2)
-	for lado: float in [-1.0, 1.0]:
-		var r := _pon(_bote, remo, Mundo.cosa(Color(0.80, 0.70, 0.78)), Vector3(lado * 0.16, 0.33, 0.15), Vector3(0.05, lado * 0.16, 0))
-		_pon(r, liston(Vector3(0.15, 0.025, 0.42)), Mundo.cosa(Color(0.98, 0.80, 0.70)), Vector3(0, 0, -1.25))
+	_modelo(self, "mandarina", 0.30, Color.WHITE, Vector3(0.43, MUELLE_ALTO + 0.048, -2.28))
+	_bote = _nodo(Vector3(-6.2, -0.05, -3.4), 0.55)
+	_modelo(_bote, "bote", 1.0)
 	sujetos.rowboat = [_bote, 1.5]
 	_sentarse(Vector3(-0.42, MUELLE_ALTO + 0.05, -2.0), Vector3(-0.42, MUELLE_ALTO + 0.78, -2.1), 0.0)
 
@@ -576,7 +624,6 @@ func _claro() -> void:
 	bultos.append(Vector3(pa.x, pa.y, 0.7))
 	# Guirnaldas de luces, del arbol a tres postes.
 	var halos := []
-	var foco := bola(0.055, 1.25)
 	var tonos := [Color(1.0, 0.80, 0.42), Color(1.0, 0.62, 0.52), Color(0.80, 0.72, 1.0), Color(0.62, 0.86, 0.90)]
 	var alto := grande.position + Vector3(-0.6, 4.4, -0.8)
 	var n := 0
@@ -595,7 +642,7 @@ func _claro() -> void:
 		_pon(self, tubo(cable, fino, 5, 2), Mundo.cosa(Color(0.30, 0.25, 0.36)))
 		for i in range(1, 12):
 			var p: Vector3 = cable[i] - Vector3(0, 0.09, 0)
-			_pon(self, foco, Mundo.cosa(tonos[n % 4]), p)
+			_modelo(self, "farolito", 0.23, tonos[n % 4], p).rotation.y = n * 1.7
 			halos.append([0.0, p, 0.85, 0.85, 0.30, 0.0])
 			n += 1
 		centro_luces += cable[6] / 3.0
@@ -603,11 +650,9 @@ func _claro() -> void:
 	sujetos.lights = [centro_luces, 1.6]
 	# La manta, con franjas, y los almohadones.
 	var manta := _nodo(c + Vector3(-0.3, 0.03, 0.2), 0.28)
-	_pon(manta, liston(Vector3(2.9, 0.05, 2.2)), Mundo.cosa(Color(0.98, 0.90, 0.80)))
-	for i in 5:
-		_pon(manta, liston(Vector3(0.17, 0.012, 2.21)), Mundo.cosa([Color(0.95, 0.62, 0.52), Color(0.72, 0.66, 0.88), Color(0.98, 0.78, 0.44)][i % 3]), Vector3(-1.16 + i * 0.58, 0.028, 0))
-	for a: Array in [[Vector3(-1.05, 0.13, 0.72), Color(0.78, 0.70, 0.92), 0.3], [Vector3(-0.35, 0.13, 0.86), Color(0.99, 0.74, 0.62), -0.2], [Vector3(1.05, 0.12, 0.62), Color(0.66, 0.80, 0.72), 0.5]]:
-		_pon(manta, _blanda(Vector3(0.52, 0.20, 0.46), 0.095), Mundo.cosa(a[1]), a[0], Vector3(0.10, a[2], 0))
+	_modelo(manta, "manta", 1.0 / 0.36)
+	for a: Array in [[Vector3(-1.05, 0.125, 0.72), Color(0.76, 0.67, 0.90), 0.3], [Vector3(-0.35, 0.125, 0.86), Color(0.98, 0.68, 0.58), -0.2], [Vector3(1.05, 0.12, 0.62), Color(0.56, 0.76, 0.70), 0.5]]:
+		_modelo(manta, "almohadon", 0.60, a[1], a[0]).rotation = Vector3(0.06, a[2], 0)
 	# Dos tazas.
 	var tazas := Node3D.new()
 	manta.add_child(tazas)
@@ -617,26 +662,14 @@ func _claro() -> void:
 		tazas.add_child(t)
 		t.position = Vector3(k * 0.24, 0, k * 0.09)
 		t.rotation.y = 0.5 + k * 2.4
-		_pon(t, rollo(0.050, 0.10, 0.058), Mundo.cosa([Color(0.72, 0.66, 0.90), Color(0.99, 0.76, 0.52)][k]), Vector3(0, 0.05, 0))
-		_pon(t, rollo(0.050, 0.004), Mundo.cosa(Color(0.46, 0.27, 0.20)), Vector3(0, 0.1005, 0))
-		_pon(t, tubo([Vector3(0.052, 0.078, 0), Vector3(0.092, 0.070, 0), Vector3(0.090, 0.034, 0), Vector3(0.050, 0.024, 0)], [0.009, 0.009, 0.009, 0.009], 7, 4), Mundo.cosa([Color(0.72, 0.66, 0.90), Color(0.99, 0.76, 0.52)][k]))
+		_modelo(t, "taza", 0.185, [Color(0.66, 0.60, 0.88), Color(0.98, 0.70, 0.46)][k])
+		var humo := QuadMesh.new()
+		humo.size = Vector2(0.12, 0.26)
+		humo.center_offset = Vector3(0, 0.13, 0)
+		var v := material("vapor")
+		v.render_priority = 2
+		_pon(t, humo, v, Vector3(0, 0.10, 0))
 	sujetos.mugs = [tazas, 0.30]
-	# El tocadiscos.
-	var toca := Node3D.new()
-	manta.add_child(toca)
-	toca.position = Vector3(0.98, 0.03, -0.55)
-	toca.rotation.y = -0.45
-	_pon(toca, liston(Vector3(0.46, 0.13, 0.38)), Mundo.cosa(Color(0.95, 0.60, 0.50)), Vector3(0, 0.075, 0))
-	_pon(toca, liston(Vector3(0.46, 0.38, 0.05)), Mundo.cosa(Color(0.95, 0.60, 0.50)), Vector3(0, 0.30, 0.225), Vector3(0.22, 0, 0))
-	disco = Node3D.new()
-	toca.add_child(disco)
-	disco.position = Vector3(-0.05, 0.150, 0)
-	_pon(disco, rollo(0.150, 0.010), Mundo.cosa(Color(0.24, 0.20, 0.32)))
-	_pon(disco, rollo(0.052, 0.012), Mundo.cosa(Color(0.80, 0.72, 0.94)), Vector3(0, 0.001, 0))
-	_pon(disco, bola(0.012), Mundo.cosa(Color(1.0, 0.78, 0.42)), Vector3(0.034, 0.008, 0))
-	_pon(toca, tubo([Vector3(0.18, 0.15, 0.12), Vector3(0.18, 0.19, 0.11), Vector3(0.15, 0.185, -0.02), Vector3(0.06, 0.162, -0.07)], [0.014, 0.010, 0.008, 0.011], 7, 4), Mundo.cosa(Color(0.93, 0.92, 0.95)))
-	sujetos.record = [toca, 0.38]
-	gestos.append({"en": toca, "palabra": "play the record", "hace": "disco"})
 	_gato(manta)
 	_sentarse(manta.transform * Vector3(-0.7, 0.10, 0.45), manta.transform * Vector3(-0.7, 0.72, 0.55), 0.28 - 0.45)
 	# Alrededor, arboles en flor.
@@ -649,25 +682,9 @@ func _claro() -> void:
 func _gato(manta: Node3D) -> void:
 	gato = Node3D.new()
 	manta.add_child(gato)
-	gato.position = Vector3(-1.05, 0.225, 0.70)
-	gato.rotation.y = 0.8
-	var pelo := Mundo.cosa(Color(0.99, 0.76, 0.52))
-	var blanco := Mundo.cosa(Color(0.99, 0.95, 0.90))
-	var tinta := Mundo.cosa(Color(0.22, 0.17, 0.28))
-	_pon(gato, bola(0.17, 0.62), pelo, Vector3(0, 0.05, 0)).scale = Vector3(1.0, 1.0, 0.84)
-	_pon(gato, tubo([Vector3(-0.13, 0.04, 0.06), Vector3(-0.17, 0.03, -0.06), Vector3(-0.08, 0.025, -0.16), Vector3(0.05, 0.03, -0.17), Vector3(0.12, 0.045, -0.13)], [0.042, 0.038, 0.034, 0.030, 0.020], 9, 5), pelo)
-	var cabeza := Node3D.new()
-	gato.add_child(cabeza)
-	cabeza.position = Vector3(0.145, 0.075, -0.02)
-	cabeza.rotation = Vector3(0, -0.4, -0.15)
-	_pon(cabeza, bola(0.080, 0.86), pelo)
-	_pon(cabeza, bola(0.036, 0.7), blanco, Vector3(0.056, -0.018, 0))
-	_pon(cabeza, bola(0.009, 0.8), Mundo.cosa(Color(0.95, 0.55, 0.55)), Vector3(0.090, -0.006, 0))
-	for lado: float in [-1.0, 1.0]:
-		_pon(cabeza, rollo(0.030, 0.055, 0.003), pelo, Vector3(-0.004, 0.078, lado * 0.046), Vector3(lado * 0.30, 0, 0))
-		_pon(cabeza, tubo([Vector3(0.069, 0.016, lado * 0.018), Vector3(0.071, 0.008, lado * 0.030), Vector3(0.063, 0.015, lado * 0.042)], [0.003, 0.004, 0.003], 5, 4), tinta)
-	for i in 3: # rayas del lomo
-		_pon(gato, tubo([Vector3(-0.07 + i * 0.055, 0.120, -0.09), Vector3(-0.08 + i * 0.055, 0.153, 0.0), Vector3(-0.07 + i * 0.055, 0.120, 0.09)], [0.004, 0.010, 0.004], 6, 4), Mundo.cosa(Color(0.88, 0.54, 0.32)))
+	gato.position = Vector3(-1.05, 0.185, 0.70)
+	gato.rotation.y = 2.3 # de frente a la senda
+	_modelo(gato, "gato", 1.0 / 3.0)
 	sujetos.cat = [gato, 0.30]
 	gestos.append({"en": gato, "palabra": "pet the cat", "hace": "gato"})
 
@@ -725,6 +742,7 @@ func _pergamino() -> void:
 	_pon(hoja, bola(0.045), Mundo.cosa(Color(1.0, 0.80, 0.36)), Vector3(0.88, 1.08, 0.07))
 	bultos.append(Vector3(33.5 - 0.56 * cos(0.95), 39.0 - 0.56 * sin(0.95), 0.25))
 	bultos.append(Vector3(33.5 + 0.56 * cos(0.95), 39.0 + 0.56 * sin(0.95), 0.25))
+	_dejar("olympus", puerta, Vector3(0.80, 0.125, 0.16), Vector3(-0.30, 0.12, -0.03), 0.34)
 	sujetos.door = [puerta.position + Vector3(0, 1.15, 0), 1.2]
 	# Molinetes de papel.
 	var st := SurfaceTool.new()
@@ -754,25 +772,11 @@ func _marea() -> void:
 	bultos.append(Vector3(LAGO.x, LAGO.y, 6.9))
 	var crema := oxido(Color(0.975, 0.925, 0.845), Color(0.56, 0.23, 0.13))
 	# La ballena dormida.
-	_ballena = _nodo(en(29, 96, 0.55), 0.5)
-	_pon(_ballena, tubo([Vector3(-5.6, 0.7, 0), Vector3(-4.8, 1.1, 0), Vector3(-2.6, 1.3, 0), Vector3(0.2, 1.1, 0), Vector3(3.0, 0.7, 0.3), Vector3(5.2, 0.6, 1.0), Vector3(6.6, 1.5, 1.7)], [1.05, 1.75, 2.25, 2.15, 1.45, 0.75, 0.36], 26, 7), crema)
-	_cola = Node3D.new()
-	_ballena.add_child(_cola)
-	_cola.position = Vector3(6.6, 1.6, 1.7)
-	_cola.rotation = Vector3(0, -0.5, 0.6)
-	for lado: float in [-1.0, 1.0]:
-		_pon(_cola, tubo([Vector3(-0.2, 0, 0), Vector3(0.5, 0.05, lado * 0.8), Vector3(0.9, 0.0, lado * 1.6), Vector3(1.6, 0.0, lado * 2.1)], [0.30, 0.42, 0.32, 0.02], 12, 6), crema).scale.y = 0.42
-		_pon(_ballena, tubo([Vector3(-2.6, 0.5, lado * 1.8), Vector3(-1.8, 0.0, lado * 3.0), Vector3(-0.6, -0.45, lado * 3.7)], [0.40, 0.45, 0.03], 12, 6), crema).scale.y = 0.7
-		var ojo_ := []
-		for i in 5: ojo_.append(_en_la_cabeza(-4.75 + i * 0.16, 1.72 - sin(i / 4.0 * PI) * 0.16, lado))
-		_pon(_ballena, tubo(ojo_, [0.02, 0.05, 0.06, 0.05, 0.02], 7, 4), Mundo.cosa(Color(0.24, 0.16, 0.18))) # un ojo cerrado
-	var boca := [] # una sola linea que da la vuelta por el hocico, siempre apoyada en la piel
-	var fino := []
-	for i in 19:
-		var u := (i - 9) / 9.0
-		boca.append(_en_la_cabeza(-6.12 + 2.5 * pow(absf(u), 1.5), 0.62 - 0.16 * sin(absf(u) * PI) + 0.34 * pow(absf(u), 3.0), signf(u)))
-		fino.append(0.015 if absf(u) > 0.99 else 0.035)
-	_pon(_ballena, tubo(boca, fino, 7, 3), Mundo.cosa(Color(0.42, 0.18, 0.13)))
+	_ballena = Ballena.new()
+	_ballena.position = en(29, 96, 0.55)
+	_ballena.rotation.y = 0.5
+	add_child(_ballena)
+	gestos.append({"en": _ballena.cabeza, "palabra": "touch her head", "hace": "ballena"})
 	for q: Array in [[-4.4, -0.3, 1.7], [-2.6, -1.0, 2.3], [0.2, -0.2, 2.2], [3.0, 1.4, 1.5], [5.2, 2.6, 1.0]]:
 		var d := Vector2(q[0], 0).rotated(-0.5) # lo mismo que gira el nodo, visto en x, z
 		var lado := Vector2(0, 0.35 if q[0] > 2.0 else 0.0).rotated(-0.5)
@@ -831,13 +835,8 @@ func _marea() -> void:
 		_pon(_barquito, b.commit(), Mundo.cosa(Color(1.0, 0.95, 0.84) if vela else Color(1.0, 0.76, 0.62)))
 	sujetos.paperboat = [_barquito, 0.55]
 	var orilla := Vector2(LAGO.x - 5.5, LAGO.y - 7.8)
+	_dejar("bones", _ballena._adentro, _ballena.piso_boca(-5.42, 0.10) + Vector3(0, 0.13, 0), Vector3(-0.85, -PI / 2, 0.12), 0.36) # se lo trago sin querer
 	_sentarse(en(orilla.x, orilla.y, 0.1), en(orilla.x, orilla.y, 0.78), PI + 0.62)
-
-## Un punto de la piel de la ballena, del lomo hacia el hocico, a esa altura.
-func _en_la_cabeza(x: float, y: float, lado: float) -> Vector3:
-	var r := remap(x, -6.23, -5.6, 0.0, 1.05) if x < -5.6 else (remap(x, -5.6, -4.8, 1.05, 1.75) if x < -4.8 else remap(x, -4.8, -2.6, 1.75, 2.25))
-	var medio := remap(x, -5.6, -4.8, 0.7, 1.1) if x < -4.8 else remap(x, -4.8, -2.6, 1.1, 1.3)
-	return Vector3(x, y, lado * sqrt(maxf(r * r - (y - medio) * (y - medio), 0.0)))
 
 func _rama(st: SurfaceTool, p: Vector3, d: Vector3, l: float, w: float, n: int, rng: RandomNumberGenerator) -> void:
 	var q := p + d * l
@@ -891,7 +890,7 @@ func _gris() -> void:
 	t.add_child(nota)
 	nota.position = Vector3(0.12, 1.42, 0)
 	nota.rotation.y = 0.75 # hacia la senda
-	_pon(nota, liston(Vector3(0.36, 0.22, 0.012)), Mundo.cosa(Color(0.99, 0.90, 0.42)), Vector3(0, 0, 0.215), Vector3(-0.05, 0, 0.06))
+	_modelo(nota, "papelito", 0.36, Color.WHITE, Vector3(0, 0, 0.205)).rotation = Vector3(-0.05, 0, 0.06)
 	var letra := TextMesh.new() # malla y no Label3D: se tiene que curvar con todo lo demas
 	letra.text = "still here"
 	letra.font = load("res://luna/letra.ttf")
@@ -900,8 +899,7 @@ func _gris() -> void:
 	letra.depth = 0.002
 	var tinta_ := material("objeto")
 	tinta_.set_shader_parameter("tono", Color(0.22, 0.17, 0.28))
-	_pon(nota, letra, tinta_, Vector3(0, 0.002, 0.224), Vector3(-0.05, 0, 0.06))
-	_pon(nota, bola(0.013), Mundo.cosa(Color(0.86, 0.36, 0.32)), Vector3(0, 0.085, 0.225))
+	_pon(nota, letra, tinta_, Vector3(0.01, -0.006, 0.217), Vector3(-0.05, 0, 0.06))
 	sujetos.note = [nota, 0.42]
 	# La hamaca.
 	var h := _nodo(en(-29.5, 90.5), 0.4)
@@ -914,6 +912,7 @@ func _gris() -> void:
 	_hamaca.position = Vector3(0, 2.52, 0)
 	for x: float in [-0.30, 0.30]: _pon(_hamaca, tubo([Vector3(x, 0, 0), Vector3(x, -2.0, 0)], [0.013, 0.013], 6, 3), Mundo.cosa(Color(0.40, 0.38, 0.46)))
 	_pon(_hamaca, liston(Vector3(0.74, 0.05, 0.27)), Mundo.cosa(Color(0.99, 0.87, 0.46), "objeto", {"veta": 0.6}), Vector3(0, -2.0, 0))
+	_dejar("eyes", _hamaca, Vector3(0.02, -1.95, 0.0), Vector3(-PI / 2, PI + 0.25, 0), 0.30)
 	for lado: float in [-1.0, 1.0]:
 		var f := h.transform * Vector3(lado * 1.3, 0, 0)
 		bultos.append(Vector3(f.x, f.z, 0.5))
@@ -972,6 +971,7 @@ func _verde() -> void:
 		_pon(b, tubo([Vector3(x, -0.15, -0.20), Vector3(x, 0.42, -0.18), Vector3(x, 0.43, 0.18), Vector3(x, 0.95, 0.35)], [0.026, 0.024, 0.024, 0.02], 8, 5), hierro)
 		_pon(b, tubo([Vector3(x, -0.15, 0.30), Vector3(x, 0.42, 0.18)], [0.026, 0.024], 8, 3), hierro)
 	bultos.append(Vector3(LOMA.x, LOMA.y + 0.1, 0.85))
+	_dejar("tired", b, Vector3(0.60, 0.575, 0.10), Vector3(0.30, PI - 0.15, 0), 0.30)
 	sujetos.bench = [b.position + Vector3(0, 0.55, 0), 1.0]
 	_sentarse(b.position + Vector3(0, 0.5, 0), b.position + Vector3(0, 1.18, 0.05), 0.0)
 	# El barrilete, atado a una estaca.
@@ -1049,22 +1049,48 @@ func _puente() -> void:
 		_pon(n, tubo(viga, b, 8, 4), madera)
 
 # ---------- cada cuadro ----------
-func vivir(dt: float, quien: Vector3, musica: bool) -> void:
+func vivir(dt: float, quien: Vector3) -> void:
+	_mover(dt, quien)
+	_rondar(dt, quien)
+
+func cuadro() -> Array: return [_borrar, _lejos_t, _cierva_en, cierva.position, _ballena.abre, _boca]
+
+func abrir_boca() -> void: _boca = 1.0
+
+## Lo que todavia no se puede agarrar ni tocar.
+func espera(g: Dictionary) -> bool:
+	if g.hace == "ballena": return _boca > 0.0
+	return g.hace == "cinta" and g.id == "bones" and _ballena.abre < 0.85
+
+## Para atras: todo lo que se mece sale del reloj; la cierva, de lo guardado.
+func volver(dt: float, quien: Vector3, a: Array, b: Array, k: float) -> void:
+	_mover(-dt, quien)
+	_borrar = lerpf(a[0], b[0], k)
+	_lejos_t = a[1]
+	_cierva_en = a[2]
+	cierva.position = cerca(a[3])
+	_ver_cierva()
+	if a.size() > 5: # los momentos viejos no la traen
+		_ballena.abre = lerpf(a[4], b[4], k)
+		_boca = a[5]
+
+func _mover(dt: float, quien: Vector3) -> void:
 	acercar(quien)
 	_reloj += dt
 	var t := _reloj
-	_bote.position = cerca(Vector3(-6.2, 0.02 + sin(t * 0.9) * 0.025, -3.4))
+	_bote.position = cerca(Vector3(-6.2, -0.05 + sin(t * 0.9) * 0.025, -3.4))
 	_bote.rotation = Vector3(sin(t * 0.7) * 0.02, 0.55 + sin(t * 0.23) * 0.06, sin(t * 1.1) * 0.035)
 	_barquito.position = cerca(Vector3(LAGO.x - 2.6 + sin(t * 0.11) * 1.0, LAGO_ALTO + sin(t * 1.3) * 0.012, LAGO.y - 4.0 + cos(t * 0.13) * 0.5))
 	_barquito.rotation = Vector3(sin(t * 1.5) * 0.05, 0.7 + sin(t * 0.17) * 0.8, sin(t * 1.2) * 0.04)
 	_hamaca.rotation.x = sin(t * 1.35) * (0.10 + 0.05 * sin(t * 0.21))
 	_ballena.scale = Vector3(1.0, 1.0 + 0.022 * sin(t * 0.8), 1.0 + 0.012 * sin(t * 0.8))
-	_cola.rotation.z = 0.6 + 0.10 * sin(t * 0.8 - 0.8)
+	if dt > 0.0:
+		if Vector2(quien.x - _ballena.position.x, quien.z - _ballena.position.z).length() > 13.0: _boca = 0.0 # se queda sola y se duerme
+		if _ballena.abre != _boca: _ballena.abre = move_toward(_ballena.abre, _boca, dt / (2.2 if _boca > 0.0 else 3.5))
+	_ballena.cola.rotation.z = 0.6 + 0.10 * sin(t * 0.8 - 0.8)
 	gato.scale.y = 1.0 + 0.030 * sin(t * 2.0)
-	if musica:
-		disco.rotation.y -= dt * 3.4
 	for i in _molinos.size():
-		_molinos[i].rotation.z += dt * (1.8 + sin(t * 0.6 + i) * 1.3 + i * 0.12)
+		_molinos[i].rotation.z += dt * (1.8 + sin((t - dt * 0.5) * 0.6 + i) * 1.3 + i * 0.12) # en la mitad del paso: asi vuelve por el mismo camino
 	var estaca := cerca(_hilo_)
 	_barrilete.position = estaca + Vector3(4.5 + sin(t * 0.5) * 1.1, 7.5 + sin(t * 0.83) * 0.6, -5.5 + cos(t * 0.41) * 0.8)
 	_barrilete.rotation = Vector3(-0.45, -0.5 + sin(t * 0.5) * 0.25, 0.25 + sin(t * 1.1) * 0.16)
@@ -1074,11 +1100,11 @@ func vivir(dt: float, quien: Vector3, musica: bool) -> void:
 	hilo.position = estaca
 	hilo.look_at(_barrilete.position)
 	hilo.scale = Vector3(1, 1, estaca.distance_to(_barrilete.position))
-	_rondar(dt, quien)
 
 ## Si te acercas demasiado se borra, y aparece en otro claro del bosque. No camina: esta en un lugar o en otro.
 func _rondar(dt: float, quien: Vector3) -> void:
 	cierva.position = cerca(cierva.position)
+	calma = maxf(calma - dt, 0.0)
 	var d := Vector2(quien.x - cierva.position.x, quien.z - cierva.position.z).length()
 	if _lejos_t > 0.0:
 		_borrar = move_toward(_borrar, 1.0, dt / 1.6)
@@ -1093,8 +1119,11 @@ func _rondar(dt: float, quien: Vector3) -> void:
 			cierva.position = cerca(en(CIERVA[mejor].x, CIERVA[mejor].z))
 	else:
 		_borrar = move_toward(_borrar, 0.0, dt / 2.2)
-		if d < 5.0 and _borrar < 0.1:
+		if d < 5.0 and _borrar < 0.1 and calma <= 0.0:
 			_lejos_t = 4.0
+	_ver_cierva()
+
+func _ver_cierva() -> void:
 	cierva.visible = _borrar < 0.98
 	(cierva.get_meta("piel") as ShaderMaterial).set_shader_parameter("borrar", _borrar)
 

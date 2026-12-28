@@ -19,7 +19,7 @@ void vertex() {
 	fase = INSTANCE_CUSTOM.z;
 	paleta = INSTANCE_CUSTOM.y;
 	float atras = 0.5 - VERTEX.x; // 0 en la boca, 1 en la cola
-	float t = TIME * INSTANCE_CUSTOM.w + fase * TAU;
+	float t = AHORA * INSTANCE_CUSTOM.w + fase * TAU;
 	vec3 v = VERTEX;
 	v.z += sin(t - atras * 4.2) * 0.17 * atras * atras + 0.02 * sin(t);
 	v.z += abs(v.y) * 0.10 * sin(t * 0.7 + v.y * 6.0); // las aletas largas flotan aparte

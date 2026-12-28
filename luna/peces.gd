@@ -20,6 +20,7 @@ var _corre: Array[Vector3] = [] # lugar en el cardumen: atras, arriba, al costad
 var _vuelta: Array[float] = []
 var _suelo: Array[float] = []
 var _t := 0.0
+var _seguido := -1
 
 func _init(v: Valle) -> void:
 	valle = v
@@ -78,6 +79,20 @@ func vivir(dt: float, quien: Vector3) -> void:
 		var p := _camino(c, _vuelta[c])
 		var y := maxf(valle.altura(p.x, p.z), 0.0)
 		_suelo[c] = y if _suelo[c] < 0.0 else lerpf(_suelo[c], y, 1.0 - exp(-0.5 * dt))
+	_nadar(quien)
+
+func cuadro() -> PackedFloat32Array: return PackedFloat32Array(_suelo)
+
+## Para atras: las vueltas se deshacen solas; lo unico guardado es la altura del suelo.
+func volver(dt: float, quien: Vector3, a: PackedFloat32Array, b: PackedFloat32Array, k: float) -> void:
+	_t -= dt
+	for c in CARDUMENES.size():
+		var q: Array = CARDUMENES[c]
+		_vuelta[c] -= dt * q[6] / ((q[1].x + q[1].y) * 0.5)
+		_suelo[c] = lerpf(a[c], b[c], k)
+	_nadar(quien)
+
+func _nadar(quien: Vector3) -> void:
 	for i in lugar.size():
 		var c := _de[i]
 		var q: Array = CARDUMENES[c]
@@ -112,6 +127,22 @@ func mirado(cual: int, cam: Camera3D) -> Array:
 			a = c
 			mejor = [p, largo[i] * 0.42]
 	return mejor
+
+## El mas cercano con ese dibujo, o con -1 el del medio de un cardumen de los grandes. No cambia de uno a otro a cada paso.
+func mas_cerca(cual: int, quien: Vector3) -> Vector3:
+	var lejos := func(i: int) -> float: return Valle.corta(Vector2(lugar[i].x - quien.x, lugar[i].z - quien.z)).length()
+	var va := 0
+	var mejor := -1
+	var sigue := false # el de antes todavia sirve
+	for q: Array in CARDUMENES:
+		var i: int = va + q[4] / 2
+		va += q[4]
+		if (q[3] != cual) if cual >= 0 else (q[4] < 9): continue
+		if i == _seguido: sigue = true
+		if mejor < 0 or lejos.call(i) < lejos.call(mejor): mejor = i
+	if sigue and lejos.call(_seguido) * 0.7 < lejos.call(mejor): mejor = _seguido
+	_seguido = mejor
+	return lugar[mejor]
 
 ## Cuantos entran en una mirada de ese ancho (coseno).
 func juntos(cam: Camera3D, coseno: float) -> int:

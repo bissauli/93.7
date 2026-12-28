@@ -20,7 +20,9 @@ var hay := false # algo de la lista esta en foco
 var nuevo := false # y todavia no tiene foto
 var zoom := 0.0
 var aviso := "" # una palabra abajo del marco
+var letra := "" # la tecla del album, al lado de la foto, hasta que se la use una vez
 var cerca := {} # id -> [Vector3, cuanto se ve]: camaritas sobre lo que falta encontrar
+var cintas := {} # lo mismo, para los casetes que faltan
 var _dibujo := Control.new()
 var _destello := ColorRect.new()
 var _vista := TextureRect.new()
@@ -47,7 +49,10 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_animar(dt)
-	_dibujo.queue_redraw()
+	_poner_marcas()
+	var hay_que := alza > 0.01 or _t < FIN
+	if hay_que or _dibujado: _dibujo.queue_redraw() # una vez de mas, para borrar
+	_dibujado = hay_que
 
 # ---------- la camara y la foto, en la mano ----------
 ## Saca: se cierra el obturador, la camara baja, se da vuelta y escupe la foto, que se agita y se revela.
@@ -215,9 +220,11 @@ func marco() -> Rect2:
 	return Rect2((t - Vector2(l, l)) * 0.5 - Vector2(0, t.y * 0.02), Vector2(l, l))
 
 func _pintar() -> void:
-	if alza < 0.6:
-		for id: String in cerca:
-			_camarita(cerca[id][0], cerca[id][1] * (1.0 - alza / 0.6))
+	if letra != "" and _foto.visible and alza <= 0.01:
+		var ojo := _mano.get_camera_3d()
+		var p := ojo.unproject_position(Mundo.doblar(_foto.global_transform * Vector3(-HOJA.x * 0.5, HOJA.y * 0.28, 0), ojo.global_position)) * _dibujo.size / Vector2(_mano.size)
+		var se_ve := _entre(QUIETA, QUIETA + 0.4, _t) * (1.0 - _entre(SE_VA - 0.1, SE_VA + 0.15, _t))
+		if se_ve > 0.0: Pantalla.tecla(_dibujo, p - Vector2(22, 0), letra, se_ve)
 	if alza <= 0.01: return
 	var t := _dibujo.size
 	var r := marco()
@@ -258,7 +265,7 @@ func _pintar() -> void:
 		_dibujo.draw_string_outline(Pantalla.LETRA, o, aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, 16, Color(Pantalla.PAPEL, 0.92 * a))
 		_dibujo.draw_string(Pantalla.LETRA, o, aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, tinta)
 
-func _temblor(p: Array, c: Color, ancho: float) -> void:
+func _temblor(p: Array, c: Color, ancho: float, en: CanvasItem = _dibujo) -> void:
 	var s := floorf(Time.get_ticks_msec() / 260.0)
 	var l := PackedVector2Array()
 	for i in p.size() - 1:
@@ -267,15 +274,53 @@ func _temblor(p: Array, c: Color, ancho: float) -> void:
 			var q: Vector2 = (p[i] as Vector2).lerp(p[i + 1], float(k) / n)
 			l.append(q + Vector2(sin(q.x * 0.31 + q.y * 0.17 + s), cos(q.y * 0.29 + q.x * 0.13 + s)) * 0.8)
 	l.append(p[-1])
-	_dibujo.draw_polyline(l, c, ancho, true)
+	en.draw_polyline(l, c, ancho, true)
 
-## Una camara chiquita dibujada a mano, flotando sobre lo que falta.
-func _camarita(donde: Vector3, a: float) -> void:
+## La camara baja o la foto se esta revelando.
+func ocupada() -> bool: return _t < FIN
+
+## Una camara chiquita dibujada a mano, flotando sobre lo que falta; o un casete. Cada una es un nodo que se mueve en todos los
+## cuadros, y se redibuja cuando cambia el pulso.
+var _marcas: Array[Node2D] = []
+var _dibujado := true
+
+func _poner_marcas() -> void:
+	var i := 0
 	var cam := get_viewport().get_camera_3d()
-	if cam == null or a <= 0.02 or cam.is_position_behind(donde): return
-	var p := cam.unproject_position(donde) + Vector2(0, sin(Time.get_ticks_msec() * 0.002 + donde.x) * 3.0)
-	var t := Color(Pantalla.TINTA, a)
-	_dibujo.draw_circle(p, 23.0, Color(Pantalla.PAPEL, 0.88 * a), true, -1.0, true)
-	_temblor([p + Vector2(-13, -7), p + Vector2(-5, -7), p + Vector2(-3, -11), p + Vector2(5, -11), p + Vector2(7, -7), p + Vector2(13, -7), p + Vector2(13, 9), p + Vector2(-13, 9), p + Vector2(-13, -7)], t, 1.9)
-	_dibujo.draw_circle(p + Vector2(1, 1), 5.2, Color(Pantalla.MANDARINA, a), true, -1.0, true)
-	_dibujo.draw_arc(p + Vector2(1, 1), 5.2, 0.2, TAU + 0.1, 18, t, 1.6, true)
+	if alza < 0.6 and cam != null and visible:
+		for casete: bool in [false, true]:
+			var lista := cintas if casete else cerca
+			for id: String in lista:
+				var donde: Vector3 = lista[id][0]
+				var a: float = lista[id][1] * (1.0 - alza / 0.6)
+				if a <= 0.02 or cam.is_position_behind(donde): continue
+				if i == _marcas.size():
+					var nueva := Node2D.new()
+					nueva.show_behind_parent = true
+					_dibujo.add_child(nueva)
+					nueva.draw.connect(_camarita.bind(nueva))
+					_marcas.append(nueva)
+				var n := _marcas[i]
+				var pulso := [casete, int(Time.get_ticks_msec() / 260.0)]
+				if n.get_meta("pulso", []) != pulso:
+					n.set_meta("pulso", pulso)
+					n.queue_redraw()
+				n.position = cam.unproject_position(donde) + Vector2(0, sin(Time.get_ticks_msec() * 0.002 + donde.x) * 3.0)
+				n.modulate.a = a
+				n.visible = true
+				i += 1
+	for j in range(i, _marcas.size()): _marcas[j].visible = false
+
+func _camarita(n: Node2D) -> void:
+	var t := Pantalla.TINTA
+	n.draw_circle(Vector2.ZERO, 23.0, Color(Pantalla.PAPEL, 0.88), true, -1.0, true)
+	if n.get_meta("pulso")[0]:
+		_temblor([Vector2(-14, -9), Vector2(14, -9), Vector2(14, 9), Vector2(-14, 9), Vector2(-14, -9)], t, 1.9, n)
+		_temblor([Vector2(-8, 9), Vector2(-6, 5), Vector2(6, 5), Vector2(8, 9)], t, 1.5, n)
+		for x: float in [-6.0, 6.0]:
+			n.draw_circle(Vector2(x, -2), 3.6, Pantalla.MANDARINA, true, -1.0, true)
+			n.draw_arc(Vector2(x, -2), 3.6, 0.2, TAU + 0.1, 14, t, 1.5, true)
+		return
+	_temblor([Vector2(-13, -7), Vector2(-5, -7), Vector2(-3, -11), Vector2(5, -11), Vector2(7, -7), Vector2(13, -7), Vector2(13, 9), Vector2(-13, 9), Vector2(-13, -7)], t, 1.9, n)
+	n.draw_circle(Vector2(1, 1), 5.2, Pantalla.MANDARINA, true, -1.0, true)
+	n.draw_arc(Vector2(1, 1), 5.2, 0.2, TAU + 0.1, 18, t, 1.6, true)

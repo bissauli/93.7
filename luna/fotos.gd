@@ -11,7 +11,6 @@ const LISTA := [ # id, titulo, hoja, lo que se lee al encontrarlo
 	["curls", "The tall curls", 0, "I used to think they were waves."],
 	["fly0", "River butterfly", 0, "Hold still. Thank you."],
 	["lights", "Paper lights", 1, "They come on by themselves."],
-	["record", "The record player", 1, "Side B is the good one."],
 	["cat", "Nobody's cat", 1, "He was here before the blanket."],
 	["mugs", "Two mugs", 1, "Still a little warm."],
 	["fly1", "Peach butterfly", 1, "The colour of the inside of a shell."],
@@ -42,6 +41,18 @@ const LISTA := [ # id, titulo, hoja, lo que se lee al encontrarlo
 	["school", "All of them at once", 6, "Nobody is going to believe me."],
 ]
 
+## Lo que tiene que pasar para que salga. Lo que no esta aca esta siempre en su lugar.
+const CUANDO := {
+	"moon": "Only at night.\nSit down and the day goes by faster.",
+	"fireflies": "Only at night.\nSit down and the day goes by faster.",
+	"school": "Six fish or more\nin the same photo.",
+	"deer": "Stay a few steps away.\nIf it fades, it's already\nsomewhere else in the wood.",
+	"kite": "Look up.",
+	"rays": "Look up.",
+	"fly": "Running scares them.\nThey land if you wait.",
+	"fish": "It never stops.\nIt always comes around again.",
+}
+
 static var carpeta := "user://photos"
 static var _vistas := {} # archivo -> textura
 
@@ -49,6 +60,9 @@ static func fila(id: String) -> Array:
 	for f: Array in LISTA:
 		if f[0] == id: return f
 	return []
+
+static func cuando(id: String) -> String:
+	return CUANDO.get(id, CUANDO.get(id.rstrip("0123456789"), "It's always there."))
 
 static func de_hoja(h: int) -> Array[String]:
 	var r: Array[String] = []
@@ -98,7 +112,9 @@ static func textura(donde: String) -> Texture2D:
 		_vistas[donde] = ImageTexture.create_from_image(im)
 	return _vistas[donde]
 
-## El dibujo de lo que falta encontrar.
+## El dibujo de lo que falta encontrar: lo que quedo de la foto del de antes.
 static func vista(id: String) -> Texture2D:
+	var r := Vuelta.remanente(id)
+	if r != "": return textura(r)
 	var p := "res://luna/vistas/%s.webp" % id
 	return load(p) if ResourceLoader.exists(p) else load("res://luna/papel.png")

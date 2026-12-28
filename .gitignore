@@ -2,3 +2,13 @@
 build/*
 !build/.gdignore
 *.log
+
+# Las grabaciones originales (lado B de los casetes): solo en esta PC.
+luna/musica/original/
+
+# Las canciones (arreglos y originales de Syd Matters): solo en esta PC.
+luna/musica/stoneman.ogg*
+luna/musica/tired.ogg*
+luna/musica/bones.ogg*
+luna/musica/eyes.ogg*
+luna/musica/olympus.ogg*

@@ -8,6 +8,9 @@ var par := 0
 var uno := "" # el que se mira de cerca
 var _fondo := ColorRect.new()
 var _mesa := Control.new()
+var _pegado := Control.new() # lo que esta en las hojas
+var _pasa := PasaHoja.new() # la hoja que se esta dando vuelta
+var _fijo := Control.new() # las cintas y el pie: no se doblan
 
 func _ready() -> void:
 	var m := ShaderMaterial.new()
@@ -19,6 +22,9 @@ func _ready() -> void:
 	_fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_mesa)
 	_mesa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c: Control in [_pegado, _pasa, _fijo]:
+		_mesa.add_child(c)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_medir)
 	_medir()
 
@@ -26,6 +32,9 @@ func _medir() -> void:
 	(_fondo.material as ShaderMaterial).set_shader_parameter("tam", size.max(Vector2.ONE))
 	_mesa.size = Vector2(1280, 720)
 	_mesa.position = Vector2((size.x - 1280.0) * 0.5, size.y - 720.0)
+	_pasa.acabar()
+	_pasa.position = -_mesa.position
+	_pasa.size = size
 
 ## Si se mira uno de cerca, vuelve a las hojas. Dice si habia algo que cerrar.
 func cerrar_uno() -> bool:
@@ -55,7 +64,7 @@ func _escribir(t: String, p: Vector2, cuerpo: int, c := Piezas.TINTA) -> void:
 	l.add_theme_font_override("font", Piezas.LETRA)
 	l.add_theme_font_size_override("font_size", cuerpo)
 	l.add_theme_color_override("font_color", c)
-	_mesa.add_child(l)
+	_pegado.add_child(l)
 
 ## Una foto pegada con cinta: la que se saco, o el lapiz de lo que falta.
 class Polaroid extends Piezas.Tocable:
@@ -66,6 +75,7 @@ class Polaroid extends Piezas.Tocable:
 	var _candado := false
 	func _init(cual: String, si: bool, lado: float, tex: Texture2D, nombre: String) -> void:
 		super("", int(lado * 0.145))
+		lapiz = false
 		id = cual
 		vivida = si
 		_lado = lado

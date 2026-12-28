@@ -16,6 +16,7 @@ const ESTIRA := 0.6
 
 var zona := -1 # donde se esta
 var adelante := -1 # la zona hacia la que se mira
+var busca := "" # el titulo de la foto que se busca: una polaroid chiquita parada hacia alla
 var vistas := {} # las conocidas van en color; las otras, a lapiz
 var a := 0.0
 var _giro := 0.0
@@ -28,6 +29,10 @@ var _bola := ColorRect.new()
 var _abajo := Control.new()
 var _dibujos := Control.new()
 var _letras := Control.new()
+var _foto: Texture2D
+var _foto_va := Vector2.ZERO
+var _foto_ve := 0.0
+var _foto_mira := 0.0
 var _hoja: Texture2D = preload("res://luna/brujula.png")
 
 func _ready() -> void:
@@ -83,6 +88,44 @@ static func hacia(z: int, p: Vector2) -> Vector2:
 		var y := Valle.corta(Vector2(0, -11.5 - p.y)).y
 		return Vector2(0, signf(y) * maxf(absf(y) - 13.5, 0.0))
 	return Valle.corta(Valle.CENTROS[z] - p)
+
+# ---------- la foto que se busca ----------
+## Sin titulo, ninguna.
+func buscar(titulo: String, dibujo: Texture2D = null) -> void:
+	busca = titulo
+	if titulo == "": return
+	_foto_ve = 0.0
+	_foto_mira = 0.0
+	_foto = dibujo
+	var im := dibujo.get_image() if dibujo else null
+	if im == null or im.is_empty(): return
+	if im.is_compressed(): im.decompress()
+	im.resize(56, 56, Image.INTERPOLATE_LANCZOS)
+	im.convert(Image.FORMAT_L8) # todavia es un lapiz
+	_foto = ImageTexture.create_from_image(im)
+
+## d: metros del mapa hasta alla. Va antes que vivir().
+func hacia_la_foto(d: Vector2, giro: float, dt: float) -> void:
+	var salta := d.distance_to(_foto_va) > 12.0 and _foto_ve > 0.0
+	if not salta: _foto_va = d
+	_foto_ve = move_toward(_foto_ve, 0.0 if salta else 1.0, dt * 3.5)
+	var g := girado(d, giro)
+	_foto_mira = move_toward(_foto_mira, 1.0 if absf(atan2(g.x, g.y)) < 0.30 else 0.0, dt * 4.0)
+
+func _polaroid() -> void:
+	var n := en_la_bola(girado(_foto_va, _giro))
+	var s := _pulso()
+	var e := lerpf(0.86, 1.0, clampf(n.z, 0.0, 1.0)) + 0.18 * smoothstep(0.0, 1.0, _foto_mira)
+	var v := a * _foto_ve
+	_letras.draw_set_transform(Vector2(n.x, n.y) * R, n.x * 0.42 + sin(s * 2.3) * 0.05, Vector2.ONE * e)
+	var r := Rect2(-14, -35, 28, 34)
+	_letras.draw_rect(r.grow(2.6), Color(Pantalla.MANDARINA, v))
+	_letras.draw_rect(r, Color(Pantalla.PAPEL, v))
+	if _foto: _letras.draw_texture_rect(_foto, Rect2(-11, -32, 22, 22), false, Color(1, 1, 1, v))
+	var p := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position])
+	for i in p.size(): p[i] += Vector2(sin(s * 1.3 + i * 2.0), cos(s * 1.7 + i * 1.4)) * 0.5
+	_letras.draw_polyline(p, Color(Pantalla.TINTA, v), 1.5, true)
+	_letras.draw_set_transform(Vector2.ZERO)
 
 # ---------- cada cuadro ----------
 func vivir(dt: float, p: Vector2, giro: float, cuanto: float, dia: float, tarde: float) -> void:
@@ -168,9 +211,12 @@ func _escribir() -> void:
 	_letras.draw_polyline(borde, Color(Pantalla.PAPEL, a), 6.0, true)
 	_letras.draw_colored_polygon(f, Color(Pantalla.MANDARINA, a))
 	_letras.draw_polyline(borde, Color(Pantalla.TINTA, a), 1.7, true)
+	var foto := _foto_mira * 2.0 - 1.0 if busca != "" else -1.0
+	if busca != "": _polaroid()
 	for i in 6:
 		_palabra(Valle.NOMBRES[i], R * AL_PIE.y + 27.0, 30, _aca[i] * 2.0 - 1.0)
-		_palabra(Valle.NOMBRES[i], -R - 49.0, 23, (_mira[i] * 2.0 - 1.0) * 0.9)
+		_palabra(Valle.NOMBRES[i], -R - 49.0, 23, minf((_mira[i] * 2.0 - 1.0) * 0.9, -foto if busca != "" else 1.0))
+	_palabra(busca, -R - 49.0, 26, foto)
 
 func _palabra(t: String, y: float, cuerpo: int, cuanto: float) -> void:
 	if cuanto <= 0.01: return

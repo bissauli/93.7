@@ -4,16 +4,22 @@ extends CanvasLayer
 signal seguir
 signal al_titulo
 signal explorar
+signal saltear # lo que se esta mirando
+signal todas # solo en la version de prueba
+signal mirar # la version de prueba: otra manera de ver
+signal otra_partida # cambio la partida: el mundo se arma de nuevo
 
 # accion: [como se llama, tecla primaria, secundaria]; un boton del mouse se guarda en negativo
 const TECLAS := {"adelante": ["Move forward", KEY_W, KEY_UP], "izquierda": ["Move left", KEY_A, KEY_LEFT], "derecha": ["Move right", KEY_D, KEY_RIGHT],
-	"atras": ["Move backward", KEY_S, KEY_DOWN], "sostener": ["Hold", -MOUSE_BUTTON_LEFT, KEY_SPACE], "correr": ["Run", KEY_SHIFT, 0]}
+	"atras": ["Move backward", KEY_S, KEY_DOWN], "sostener": ["Hold", -MOUSE_BUTTON_LEFT, KEY_SPACE], "correr": ["Run", KEY_SHIFT, 0], "rebobinar": ["Rewind", -MOUSE_BUTTON_RIGHT, KEY_R], "walkman": ["Walkman", KEY_F, 0], "album": ["Album", KEY_Q, 0]}
 const RATON := {MOUSE_BUTTON_LEFT: "Left Mouse Button", MOUSE_BUTTON_RIGHT: "Right Mouse Button", MOUSE_BUTTON_MIDDLE: "Middle Mouse Button", MOUSE_BUTTON_XBUTTON1: "Mouse Button 4", MOUSE_BUTTON_XBUTTON2: "Mouse Button 5"}
+const EN_MANO := ["fotos", "walkman"]
 static var archivo := "user://a_whisper_and_a_sigh.cfg"
 
 var volumen := 1.0
 var mouse := 1.0
 var completa := true
+var sabe_album := false # ya lo saco alguna vez con su tecla
 var teclas := {} # accion -> [primaria, secundaria]
 
 var hoja := Control.new() # el papel de la pausa y las opciones
@@ -21,10 +27,12 @@ var _fondo := ColorRect.new()
 var _centro := CenterContainer.new() # etiquetas del titulo
 var _lista := CenterContainer.new() # renglones de la hoja
 var _version: Piezas.Etiqueta
-var pagina := "" # "", titulo, pausa, opciones, teclas, fotos
+var pagina := "" # "", titulo, pausa, opciones, teclas, fotos, walkman, partidas, borrar
 var _pila: Array[String] = []
 var album := Album.new()
+var estuche := Estuche.new()
 var _pluma := Piezas.Pluma.new()
+var _borra := 0 # la partida que se quiere borrar
 var _espera := [] # [accion, cual, casilla] mientras se elige una tecla
 
 func _ready() -> void:
@@ -43,9 +51,13 @@ func _ready() -> void:
 	_llenar(self, album)
 	album.mouse_filter = Control.MOUSE_FILTER_STOP
 	album.volver.connect(atras)
+	album.cerrado.connect(func() -> void: visible = pagina != "")
+	_llenar(self, estuche)
+	estuche.volver.connect(atras)
+	estuche.cerrado.connect(func() -> void: visible = pagina != "")
 	_centro.anchor_top = 0.35
 	_centro.anchor_bottom = 0.97
-	_version = Piezas.Etiqueta.new("v " + str(ProjectSettings.get_setting("application/config/version", "1.0")), 3, 24)
+	_version = Piezas.Etiqueta.new("v " + str(ProjectSettings.get_setting("application/config/version", "1.0")) + (" debug" if Partidas.truco else ""), 3, 24)
 	_version.suelta = true
 	add_child(_version)
 	_version.anchor_left = 1.0
@@ -72,11 +84,16 @@ func leer() -> void:
 	volumen = clampf(_numero(c, "options", "volume", 1.0), 0.0, 1.0)
 	mouse = clampf(_numero(c, "options", "mouse", 1.0), 0.25, 2.5)
 	completa = _numero(c, "options", "fullscreen", 0.0 if OS.has_feature("web") else 1.0) > 0.5
+	sabe_album = _numero(c, "options", "album_opened", 0.0) > 0.5
 	for a: String in TECLAS:
 		var v: Variant = c.get_value("keys", a, [])
 		teclas[a] = [TECLAS[a][1], TECLAS[a][2]]
 		if v is Array and v.size() == 2 and v[0] is int and v[1] is int and (v[0] != 0 or v[1] != 0):
 			teclas[a] = [v[0], v[1]]
+	for a: String in TECLAS: # una accion nueva no le saca la tecla a lo que ya se habia elegido
+		if c.has_section("keys") and not c.has_section_key("keys", a):
+			for i in 2:
+				if TECLAS.keys().any(func(o: String) -> bool: return o != a and teclas[a][i] in teclas[o]): teclas[a][i] = 0
 	_aplicar_teclas()
 	_aplicar_volumen()
 	if OS.has_feature("template") and not OS.has_feature("web"):
@@ -94,6 +111,7 @@ func guardar() -> void:
 	c.set_value("options", "volume", volumen)
 	c.set_value("options", "mouse", mouse)
 	c.set_value("options", "fullscreen", 1 if completa else 0)
+	c.set_value("options", "album_opened", 1 if sabe_album else 0)
 	var e := c.save(archivo)
 	if e != OK:
 		push_warning("could not save: " + error_string(e))
@@ -149,26 +167,34 @@ func abrir(a: String) -> void:
 	ir(a)
 
 func ir(a: String) -> void:
+	var en_mano := pagina in EN_MANO and _pila.is_empty() # se abrio desde el juego
+	var de_cero := pagina == ""
 	pagina = a
 	_espera = []
-	if a in ["", "titulo", "pausa"]:
+	if a in ["", "titulo", "pausa", "pausa_dibujo", "dejar"]:
 		_pila.clear()
 	for c in [_centro, _lista]:
 		for h in c.get_children():
 			c.remove_child(h)
 			h.queue_free()
-	visible = a != ""
-	var en_hoja := a in ["pausa", "opciones", "teclas"]
+	visible = a != "" or en_mano
+	var en_hoja := a in ["pausa", "pausa_dibujo", "dejar", "opciones", "teclas", "partidas", "borrar"]
 	hoja.visible = en_hoja
-	_pluma.manchas = a != "teclas" # que no tapen la tabla
+	_pluma.manchas = a not in ["teclas", "partidas"] # que no tapen la tabla
 	_pluma.queue_redraw()
-	_lista.offset_right = -190.0 if a == "teclas" else 0.0
-	album.visible = a == "fotos"
+	_lista.offset_right = -190.0 if a in ["teclas", "partidas"] else 0.0
+	if a != "fotos": album.elige = false
+	if a == "" and not en_mano: album.guardar()
+	elif a != "fotos": album.cerrar()
+	if a != "walkman": estuche.cerrar()
 	_version.visible = a == "titulo"
 	if a == "":
 		return
 	if a == "fotos":
-		album.mostrar()
+		album.abrir(de_cero or album.elige)
+		return
+	if a == "walkman":
+		estuche.abrir()
 		return
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 0 if a == "teclas" else 4 if en_hoja else 10)
@@ -177,15 +203,32 @@ func ir(a: String) -> void:
 	match a:
 		"titulo":
 			_palabra(col, "Explore", func(): explorar.emit())
-			_palabra(col, "Photos", abrir.bind("fotos"))
+			_palabra(col, "Saves", abrir.bind("partidas"))
+			_palabra(col, "Album", abrir.bind("fotos"))
 			_palabra(col, "Options", abrir.bind("opciones"))
+			_truco(col)
 			if not web:
 				_palabra(col, "Exit", func(): get_tree().quit())
 		"pausa":
 			_palabra(col, "Resume game", func(): seguir.emit())
-			_palabra(col, "Photos", abrir.bind("fotos"))
+			_palabra(col, "Album", abrir.bind("fotos"))
+			_palabra(col, "Walkman", abrir.bind("walkman"))
+			_palabra(col, "Settings", abrir.bind("opciones"))
+			_truco(col)
+			if Partidas.truco: _palabra(col, "Look, " + Mirada.NOMBRES[Mirada.cual], func():
+				mirar.emit()
+				ir("pausa"))
+			_palabra(col, "Exit to main menu", func(): al_titulo.emit())
+		"pausa_dibujo":
+			_palabra(col, "Resume", func(): seguir.emit())
+			_palabra(col, "Skip", func(): saltear.emit())
 			_palabra(col, "Settings", abrir.bind("opciones"))
 			_palabra(col, "Exit to main menu", func(): al_titulo.emit())
+		"dejar":
+			_palabra(col, "Stay", func(): seguir.emit())
+			_palabra(col, "Leave it all for whoever comes next", func():
+				album.elige = true
+				abrir("fotos"))
 		"opciones":
 			var v := Piezas.Deslizador.new("Volume", volumen)
 			v.cambio.connect(func(x: float):
@@ -211,11 +254,26 @@ func ir(a: String) -> void:
 			_palabra(col, "Back", atras)
 		"teclas":
 			_tabla(col)
+		"partidas":
+			_partidas(col)
+		"borrar":
+			col.add_child(_tinta("Delete save %d?" % _borra, 58))
+			col.add_child(_tinta(Partidas.cuenta(_borra), 38))
+			_palabra(col, "Keep it", atras)
+			_palabra(col, "Delete", _borrar)
 	var primero := col.find_children("*", "Button", true, false)[0] as Control
+	Lapiz.mudo = true
 	primero.grab_focus()
+	Lapiz.mudo = false
 	var hojas: Control = hoja if en_hoja else _centro
 	hojas.modulate.a = 0.0
 	create_tween().tween_property(hojas, "modulate:a", 1.0, 0.3)
+
+## La musica se oye como desde otra habitacion, salvo que se este eligiendo que escuchar.
+## Leyendo el album, el casete puesto desde el juego sigue en los auriculares; sin casete, la de fondo suena tapada.
+func de_lejos() -> bool:
+	if pagina == "fotos": return Musica.sonando == "" or not (_pila.is_empty() or album.par == Album.MUSICA)
+	return pagina not in ["", "walkman"]
 
 func _palabra(col: Node, texto: String, hace: Callable) -> void:
 	var b: Button = Piezas.Renglon.new(texto) if hoja.visible else Piezas.Etiqueta.new(texto, col.get_child_count())
@@ -223,28 +281,74 @@ func _palabra(col: Node, texto: String, hace: Callable) -> void:
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if hoja.visible else Control.SIZE_SHRINK_CENTER
 	col.add_child(b)
 
+func _truco(col: Node) -> void:
+	if Partidas.truco and Fotos.cuantas() < Fotos.LISTA.size(): _palabra(col, "Unlock all photos", func(): todas.emit())
+
+func _tinta(t: String, cuerpo: int, ancho := 0.0) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.custom_minimum_size.x = ancho
+	l.add_theme_font_override("font", Pantalla.LETRA)
+	l.add_theme_font_size_override("font_size", cuerpo)
+	l.add_theme_color_override("font_color", Pantalla.TINTA)
+	return l
+
+## Un renglon por partida: tocarlo la carga y se empieza a caminar.
+func _partidas(col: VBoxContainer) -> void:
+	col.add_child(_tinta("Saves", 58))
+	for n: int in Partidas.lista():
+		var fila := HBoxContainer.new()
+		fila.add_theme_constant_override("separation", 30)
+		col.add_child(fila)
+		var b := Piezas.Renglon.new("Save %d" % n, 600)
+		b.lado = Partidas.cuenta(n)
+		b.pressed.connect(_cargar.bind(n))
+		fila.add_child(b)
+		var x := Piezas.Pie.new("Delete")
+		x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		x.pressed.connect(func() -> void:
+			_borra = n
+			abrir("borrar"))
+		fila.add_child(x)
+	if Partidas.lista().size() < Partidas.TOPE: _palabra(col, "New save", _cargar.bind(0))
+	_palabra(col, "Back", atras)
+
+func _cargar(n: int) -> void:
+	if n == Partidas.actual: # ya es la del mundo que esta atras
+		explorar.emit()
+		return
+	if n == 0:
+		if Partidas.nueva() == 0:
+			push_warning("could not start a new save")
+			Partidas.leer()
+			ir("partidas")
+			return
+	else: Partidas.elegir(n)
+	Partidas.despues = "jugar"
+	otra_partida.emit()
+
+func _borrar() -> void:
+	var era := Partidas.actual
+	if not Partidas.borrar(_borra): push_warning("could not delete the save")
+	if _borra == era: # el mundo de atras era ese
+		Partidas.despues = "partidas"
+		otra_partida.emit()
+	else: atras()
+
 func _tabla(col: VBoxContainer) -> void:
-	var tinta := func(t: String, cuerpo: int, ancho: float) -> Label:
-		var l := Label.new()
-		l.text = t
-		l.custom_minimum_size.x = ancho
-		l.add_theme_font_override("font", Pantalla.LETRA)
-		l.add_theme_font_size_override("font_size", cuerpo)
-		l.add_theme_color_override("font_color", Pantalla.TINTA)
-		return l
-	col.add_child(tinta.call("Keybinding", 58, 0))
+	col.add_child(_tinta("Keybinding", 58))
 	var g := GridContainer.new()
 	g.columns = 3
 	g.add_theme_constant_override("h_separation", 6)
 	g.add_theme_constant_override("v_separation", 2)
 	col.add_child(g)
 	for t in ["", "Primary key", "Secondary key"]:
-		var l: Label = tinta.call(t, 32, 230 if t == "" else 250)
+		var l: Label = _tinta(t, 32, 230 if t == "" else 250)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.modulate.a = 0.7
 		g.add_child(l)
 	for a: String in TECLAS:
-		g.add_child(tinta.call(TECLAS[a][0], 36, 230))
+		g.add_child(_tinta(TECLAS[a][0], 36, 230))
 		for i in 2:
 			var c := Piezas.Tecla.new()
 			c.name = "%s_%d" % [a, i]
@@ -279,7 +383,7 @@ func atras() -> void:
 		return
 	if pagina in ["opciones", "teclas"]:
 		guardar()
-	if pagina == "pausa":
+	if pagina in ["pausa", "pausa_dibujo", "dejar"] or pagina in EN_MANO and _pila.is_empty():
 		seguir.emit()
 	elif _pila.size():
 		var a: String = _pila.pop_back()
@@ -288,7 +392,7 @@ func atras() -> void:
 		_pila = resto
 
 func _input(e: InputEvent) -> void:
-	if not visible:
+	if not visible or pagina == "": # el album todavia se esta guardando
 		return
 	if _espera.size() and (e is InputEventKey or e is InputEventMouseButton) and e.pressed and not e.is_echo():
 		get_viewport().set_input_as_handled()
@@ -300,6 +404,13 @@ func _input(e: InputEvent) -> void:
 			cambiar_tecla(quien[0], quien[1], k)
 		ir("teclas")
 		(_lista.find_child("%s_%d" % quien, true, false) as Control).grab_focus()
+	elif pagina == "fotos" and e.is_action_pressed("album") and not e.is_echo():
+		get_viewport().set_input_as_handled()
+		album.uno = ""
+		atras()
+	elif pagina == "walkman" and e.is_action_pressed("walkman") and not e.is_echo():
+		get_viewport().set_input_as_handled()
+		atras()
 	elif e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		atras()

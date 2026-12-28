@@ -146,7 +146,9 @@ func _process(dt: float) -> void:
 	if marca != _marcada:
 		_marcada = marca
 		_resaltar()
-	_dibujo.queue_redraw()
+	if _marca_a > 0.0 or _marcada_antes: _dibujo.queue_redraw()
+	_marcada_antes = _marca_a > 0.0
+var _marcada_antes := true
 
 ## Una linea clara a mano alrededor de la cosa que se puede tocar.
 func _resaltar() -> void:
@@ -165,6 +167,20 @@ func _resaltar() -> void:
 		_brillan.append(g)
 	for g in _brillan:
 		g.material_overlay = _resalte
+
+## Una tecla en un redondel de papel; p es el borde derecho.
+static func tecla(donde: CanvasItem, p: Vector2, letra: String, a: float) -> void:
+	const CUERPO := 40
+	var w := LETRA.get_string_size(letra, HORIZONTAL_ALIGNMENT_LEFT, -1, CUERPO).x
+	var m := Vector2(maxf(w * 0.5 + 16.0, 29.0), 29.0)
+	p.x -= m.x
+	var pts := PackedVector2Array()
+	for i in 41:
+		var g := i * TAU / 38.0 - 1.9
+		pts.append(p + Vector2.from_angle(g) * m + Vector2(sin(g * 2.0), sin(g * 3.0)) * 1.1)
+	donde.draw_colored_polygon(pts.slice(0, 38), Color(PAPEL, 0.92 * a))
+	donde.draw_polyline(pts, Color(TINTA, 0.9 * a), 2.2, true)
+	donde.draw_string(LETRA, p + Vector2(-w * 0.5, (LETRA.get_ascent(CUERPO) - LETRA.get_descent(CUERPO)) * 0.5), letra, HORIZONTAL_ALIGNMENT_LEFT, -1, CUERPO, Color(TINTA, a))
 
 func _linea(p: PackedVector2Array, c: Color, ancho: float) -> void:
 	_dibujo.draw_polyline(p, Color(PAPEL, c.a * 0.85), ancho + 5.0, true)

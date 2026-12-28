@@ -12,6 +12,7 @@ const ARBOL := Vector2(5.2, 5.6) # x, z
 enum { MATA, FAROLES, HELECHO, PARAGUAS, JUNCOS, ESCAMAS, ROSETA, CAMPANAS, SEMILLA, SEMILLA_B, HOJAS, FLORES, SOPLO, PERLA, RAYITAS }
 
 static var _cosas := {} # color -> material: el mismo tono se comparte
+static var _luz_de_ahora := {} # lo que se crea en pausa nace con la hora que es
 static var _cajas := {} # medidas -> caja ya hecha
 static var papel: Texture2D
 static var plantas: Texture2D
@@ -96,6 +97,8 @@ static func cosa(c: Color, nombre := "objeto", extra := {}) -> ShaderMaterial:
 	t.shader = load("res://luna/tinta.gdshader")
 	t.set_shader_parameter("papel", papel)
 	m.next_pass = t
+	for k: String in _luz_de_ahora:
+		for x: ShaderMaterial in [m, t]: x.set_shader_parameter(k, _luz_de_ahora[k])
 	_cosas[clave] = m
 	return m
 
@@ -119,23 +122,55 @@ static func enderezar(p: Vector3, ojo: Vector3) -> Vector3:
 	return Vector3(ojo.x + d.x, ojo.y + Vector2(l, y).length() - radio, ojo.z + d.y)
 
 func poner(nombre: String, valor: Variant) -> void:
-	for m in materiales:
-		m.set_shader_parameter(nombre, valor)
+	if _es_nuevo(nombre, valor, materiales.size()):
+		for m in materiales: _dar(m, nombre, valor)
+
+## Lo mismo para las cosas sueltas y su linea de tinta.
+func poner_cosas(nombre: String, valor: Variant) -> void:
+	_luz_de_ahora[nombre] = valor
+	if not _es_nuevo("cosas " + nombre, valor, _cosas.size()): return
+	for m: ShaderMaterial in _cosas.values():
+		_dar(m, nombre, valor)
+		if m.next_pass: _dar(m.next_pass, nombre, valor)
+
+# La luz cambia de a poquito: avisarle a cada material en cada cuadro costaba mas que dibujar. Se avisa cuando la diferencia
+# con lo ultimo que se dijo podria verse (la mitad de la mitad de un paso de color de la pantalla), y solo a quien la usa.
+const SE_NOTA := 0.0008
+var _dichos := {} # nombre -> [valor, cuantos lo escucharon]
+static var _usos := {} # shader -> los nombres que tiene
+
+func _es_nuevo(nombre: String, valor: Variant, cuantos: int) -> bool:
+	var q: Array = _dichos.get(nombre, [])
+	if q.size() and q[1] == cuantos and _parecido(q[0], valor): return false
+	_dichos[nombre] = [valor, cuantos]
+	return true
+
+static func _parecido(a: Variant, b: Variant) -> bool:
+	if typeof(a) != typeof(b): return false
+	if a is float: return absf(a - b) < SE_NOTA and (a == b or b != 0.0 and b != 1.0) # a los extremos se llega justo
+	if a is Color: return maxf(maxf(absf(a.r - b.r), absf(a.g - b.g)), maxf(absf(a.b - b.b), absf(a.a - b.a))) < SE_NOTA
+	if a is Array:
+		if a.size() != b.size(): return false
+		for i in a.size():
+			if (a[i] as Vector3).distance_squared_to(b[i]) > 1e-8: return false # nubes: una decima de pixel
+		return true
+	return a == b
+
+static func _dar(m: ShaderMaterial, nombre: String, valor: Variant) -> void:
+	if m.shader == null: return
+	if not _usos.has(m.shader):
+		var tiene := {}
+		for u: Dictionary in m.shader.get_shader_uniform_list(): tiene[u.name] = true
+		_usos[m.shader] = tiene
+	var de: Dictionary = _usos[m.shader]
+	if de.is_empty() or de.has(nombre): m.set_shader_parameter(nombre, valor) # sin pantalla la lista viene vacia
 
 func avanzar(claro: float, dia: float, ojo: Vector3) -> void:
 	poner("claro", claro)
 	poner("dia", dia)
+	poner_cosas("claro", claro)
+	poner_cosas("dia", dia)
 	cupula.position = ojo
-	var h := Vector2(claro, dia)
-	if not h.is_equal_approx(_hora):
-		_hora = h
-	for m: ShaderMaterial in _cosas.values():
-		if m.get_meta("hora", Vector2.INF) != _hora:
-			m.set_meta("hora", _hora)
-			for x: ShaderMaterial in [m, m.next_pass]:
-				if x != null:
-					x.set_shader_parameter("claro", claro)
-					x.set_shader_parameter("dia", dia)
 	luz.light_color = Color(0.50, 0.56, 0.86).lerp(Color(1.0, 0.84, 0.70), claro).lerp(Color(1.0, 0.97, 0.95), dia)
 	luz.light_energy = lerpf(lerpf(0.60, 1.15, claro), 1.7, dia)
 	luz.look_at_from_position((luna_dir + Vector3(0, 0.25, 0)).lerp(Vector3(0.75, 0.75, -0.55), dia), Vector3.ZERO)

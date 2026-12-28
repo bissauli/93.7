@@ -4,5 +4,6 @@ set "GODOT=C:\Users\nahuel\Desktop\Instaladores y comprimidos\Herramientas porta
 "%GODOT%" --headless --path . --export-release Web build/index.html
 if not exist build\windows mkdir build\windows
 "%GODOT%" --headless --path . --export-release Windows "build/windows/A whisper and a sigh.exe"
-copy /y "build\windows\A whisper and a sigh.exe" "%USERPROFILE%\Desktop\A whisper and a sigh.exe"
+copy /y "build\windows\A whisper and a sigh.exe" "%USERPROFILE%\Desktop\A whisper and a sigh.exe" || (echo No se pudo copiar al escritorio: cerra el juego y volve a exportar. & if not defined NOPAUSE pause
+exit /b 1)
 if not defined NOPAUSE pause

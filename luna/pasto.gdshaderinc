@@ -12,6 +12,7 @@ uniform vec3 tres : source_color = vec3(0.60, 0.67, 0.87);
 varying vec3 color_a;
 varying vec3 color_b;
 varying vec2 lugar;
+varying flat vec2 celda_;
 varying float lejos;
 
 void vertex() {
@@ -36,7 +37,7 @@ void vertex() {
 		tres_ += Z_TRES[i] * w_[i];
 	}
 #endif
-	float brisa = textureLod(papel, raiz.xz * 0.05 + vec2(TIME * 0.03, 0.0), 0.0).g - 0.40 + 0.16 * sin(TIME * 1.3 + fase * TAU);
+	float brisa = textureLod(papel, raiz.xz * 0.05 + vec2(AHORA * 0.03, 0.0), 0.0).g - 0.40 + 0.16 * sin(AHORA * 1.3 + fase * TAU);
 	vec3 w = raiz;
 	if (plena) {
 		vec3 lado = vec3(VIEW_MATRIX[0].x, VIEW_MATRIX[1].x, VIEW_MATRIX[2].x);
@@ -56,7 +57,8 @@ void vertex() {
 	}
 	float celda = floor(INSTANCE_CUSTOM.x + 0.5);
 	float cx = mod(celda, 4.0);
-	lugar = (vec2(cx, floor((celda - cx) * 0.25 + 0.5)) + vec2(UV.x, 1.0 - UV.y)) * 0.25;
+	celda_ = vec2(cx, floor((celda - cx) * 0.25 + 0.5));
+	lugar = (celda_ + vec2(UV.x, 1.0 - UV.y)) * 0.25;
 	float tono = INSTANCE_CUSTOM.y;
 	color_a = mix(mix(uno_, tres_, smoothstep(0.45, 0.95, tono)), dos_, smoothstep(0.35, 0.0, tono) * 0.55);
 	color_b = mix(dos_, mix(uno_, BLANCO, 0.45), smoothstep(0.60, 0.95, tono));
@@ -65,10 +67,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = texture(plantas, lugar);
-	vec2 dx = dFdx(lugar) * 2048.0;
-	vec2 dy = dFdy(lugar) * 2048.0;
-	float chico = max(0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1.0)), 0.0);
+	float chico = achicada(lugar, 2048.0);
+	vec4 t = textureGrad(plantas, en_su_celda(lugar, celda_, vec2(0.25), 2048.0, chico), dFdx(lugar), dFdy(lugar));
 	if (t.a * (1.0 + chico * 0.30) < 0.45) { // de lejos no se deshace
 		discard;
 	}

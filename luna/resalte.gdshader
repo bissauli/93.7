@@ -11,7 +11,9 @@ void vertex() {
 	q = VERTEX * mide * 40.0 + floor(TIME * 4.0) * 1.7;
 	float mano = 1.0 + 0.45 * sin(q.x * 1.3 + q.y * 1.9) * sin(q.z * 1.7 + q.y);
 	w += n * 0.0085 * mano * max(distance(w, CAMERA_POSITION_WORLD), 0.3);
-	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(curvar(w, CAMERA_POSITION_WORLD), 1.0));
+	vec3 v = (VIEW_MATRIX * vec4(curvar(w, CAMERA_POSITION_WORLD), 1.0)).xyz;
+	v *= 1.0 + 0.04 / max(length(v), 0.3); // un poco mas atras: solo el contorno, no los detalles de adentro
+	POSITION = PROJECTION_MATRIX * vec4(v, 1.0);
 }
 void fragment() {
 	if (sin(q.x * 2.1 + q.y * 1.1) * sin(q.z * 1.6 - q.y * 0.9) > 0.55) { // trazos sueltos

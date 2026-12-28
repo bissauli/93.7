@@ -1,5 +1,8 @@
 // El planetita de Explorar. x = 1 / radio (0 = plano), y = metros hasta volver al mismo lugar.
 global uniform vec4 planeta;
+// El reloj de lo que se mueve solo en los dibujos. corrido cambia al volver atras (tiempo.gd): el agua y el viento tambien vuelven.
+global uniform float corrido;
+#define AHORA (TIME + corrido)
 
 // La copia mas cercana a quien mira: el mapa se repite y no tiene bordes.
 vec3 envolver(vec3 raiz, vec3 ojo) {

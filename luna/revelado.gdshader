@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 // La foto en la mano: se comba al agitarla y se revela de a manchas, primero el lapiz y despues la acuarela.
+#include "res://luna/planeta.gdshaderinc"
 uniform sampler2D foto : repeat_disable, filter_linear; // la polaroid entera, con su marco y su nombre
 uniform sampler2D papel : repeat_enable, filter_linear_mipmap;
 uniform vec4 cuadro; // donde esta la imagen: esquina y tamano, en UV
@@ -12,6 +13,7 @@ const vec3 TINTA = vec3(0.125, 0.105, 0.20);
 void vertex() {
 	float y = UV.y;
 	VERTEX.z += comba * (y * y - 0.25) + comba * 0.25 * (UV.x - 0.5) * y;
+	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(curvar((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD), 1.0)); // como la camara: que salga justo por la ranura
 }
 float gris(vec2 p) { return dot(texture(foto, p).rgb, vec3(0.333)); }
 void fragment() {

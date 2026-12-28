@@ -12,9 +12,11 @@ var lugar: Array[Vector3] = []
 var _hacia: Array[Vector3] = []
 var _posada: Array[float] = [] # segundos que le quedan quieta; < 0 = vuela
 var _giro: Array[float] = []
+var _seguida := 0
 var _tam: Array[float] = []
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
+var calma := 0.0 # segundos en que nadie las corre
 
 func _init(v: Valle) -> void:
 	valle = v
@@ -79,8 +81,29 @@ func _poner(i: int, abre: float) -> void:
 	multimesh.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * _tam[i]), lugar[i]))
 	multimesh.set_instance_custom_data(i, Color(i / POR_ESPECIE, ALA[i / POR_ESPECIE], abre, fposmod(i * 0.618, 1.0)))
 
+func _aletea(i: int) -> float:
+	return 0.75 + 0.58 * sin(_t * 1.5 + i * 1.7) if _posada[i] >= 0.0 else 0.35 + 0.95 * sin(_t * 21.0 + i * 1.7)
+
+## Como estan ahora, para poder volver.
+func cuadro() -> Array:
+	return [PackedVector3Array(lugar), PackedVector3Array(_hacia), PackedFloat32Array(_posada), PackedFloat32Array(_giro)]
+
+## Entre dos cuadros guardados; dt es cuanto tiempo se vuelve.
+func volver(dt: float, quien: Vector3, a: Array, b: Array, k: float) -> void:
+	_t -= dt
+	for i in lugar.size():
+		var p := valle.cerca(a[0][i])
+		var va: Vector3 = b[0][i] - a[0][i]
+		var d := Valle.corta(Vector2(va.x, va.z)) # entre los dos pudo dar la vuelta al mapa
+		lugar[i] = p + Vector3(d.x, va.y, d.y) * k
+		_hacia[i] = a[1][i]
+		_posada[i] = a[2][i]
+		_giro[i] = lerp_angle(a[3][i], b[3][i], k)
+		if p.distance_squared_to(quien) < 1600.0: _poner(i, _aletea(i))
+
 func vivir(dt: float, quien: Vector3, rapido: float) -> void:
 	_t += dt
+	calma = maxf(calma - dt, 0.0)
 	for i in lugar.size():
 		lugar[i] = valle.cerca(lugar[i])
 		_hacia[i] = valle.cerca(_hacia[i])
@@ -90,12 +113,12 @@ func vivir(dt: float, quien: Vector3, rapido: float) -> void:
 		var f := i * 1.7
 		if _posada[i] >= 0.0:
 			_posada[i] -= dt
-			if d < (2.6 if rapido > 3.4 else 0.35): # corriendo se espantan; despacio dejan acercarse
+			if calma <= 0.0 and d < (2.6 if rapido > 3.4 else 0.35): # corriendo se espantan; despacio dejan acercarse
 				_posada[i] = -1.0
 			if _posada[i] < 0.0:
 				_posada[i] = -1.0
 				_hacia[i] = valle.cerca(_flor(i, lugar[i]))
-			_poner(i, 0.75 + 0.58 * sin(_t * 1.5 + f))
+			_poner(i, _aletea(i))
 			continue
 		var va := _hacia[i] - lugar[i]
 		var l := va.length()
@@ -112,7 +135,14 @@ func vivir(dt: float, quien: Vector3, rapido: float) -> void:
 		if Vector2(paso.x, paso.z).length() > 0.0005:
 			_giro[i] = lerp_angle(_giro[i], atan2(-paso.x, -paso.z), 1.0 - exp(-6.0 * dt))
 		lugar[i] = p
-		_poner(i, 0.35 + 0.95 * sin(_t * 21.0 + f))
+		_poner(i, _aletea(i))
+
+## La mas cercana de esa especie, sin cambiar de una a otra a cada paso.
+func mas_cerca(especie: int, quien: Vector3) -> Vector3:
+	if _seguida / POR_ESPECIE != especie: _seguida = especie * POR_ESPECIE
+	for i in range(especie * POR_ESPECIE, (especie + 1) * POR_ESPECIE):
+		if _lejos(lugar[i], quien) < _lejos(lugar[_seguida], quien) * 0.7: _seguida = i
+	return lugar[_seguida]
 
 ## La de esa especie que este mas al centro de la mira.
 func mirada(especie: int, cam: Camera3D) -> Vector3:
