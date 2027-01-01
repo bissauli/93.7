@@ -32,6 +32,7 @@ static var _tengo := {}
 static var _lado_b := {} # id -> true si quedo del lado B
 static var _leido := ""
 
+var radio: Radio
 var marcha := 0.0 # 0 = quieto, 1 = a su velocidad
 var _cancion: AudioStreamPlayer
 var _ruido: AudioStreamPlayer
@@ -354,7 +355,8 @@ func _termino() -> void:
 	_en(2.6, func() -> void: _cancion.play())
 
 func _notification(que: int) -> void:
-	if _cancion == null or que == NOTIFICATION_APPLICATION_FOCUS_OUT and Radio.tocada(): return
+	if _cancion == null: return
+	if que == NOTIFICATION_APPLICATION_FOCUS_OUT and Radio.cual != "" and await radio.tocada(): return
 	if que == NOTIFICATION_APPLICATION_FOCUS_OUT or que == NOTIFICATION_APPLICATION_FOCUS_IN:
 		for p: AudioStreamPlayer in [_cancion, _ruido, _titulo]: p.stream_paused = que == NOTIFICATION_APPLICATION_FOCUS_OUT
 

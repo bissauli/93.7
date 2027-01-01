@@ -34,6 +34,7 @@ var guia := "" # la foto que falta y que se esta buscando
 var menu: Menu
 var tiempo: Tiempo
 var tactil: Tactil
+var radio: Radio
 var alivio: Alivio
 var rebobinado: Rebobinado
 var cam: Camera3D
@@ -118,7 +119,9 @@ func _ready() -> void:
 	add_child(tactil)
 	alivio = Alivio.new(self)
 	add_child(alivio)
-	add_child(Radio.new(self))
+	radio = Radio.new(self)
+	add_child(radio)
+	musica.radio = radio
 	musica.lejos = menu.de_lejos
 	musica.leyendo = func() -> bool: return menu.pagina == "fotos"
 	menu.seguir.connect(seguir)
@@ -854,8 +857,8 @@ func _process(dt: float) -> void:
 
 # ---------- pausa ----------
 func _notification(que: int) -> void:
-	if (que == NOTIFICATION_APPLICATION_FOCUS_OUT or que == NOTIFICATION_WM_WINDOW_FOCUS_OUT) and (listo or origen or creditos) and not Radio.tocada():
-		pausar()
+	if (que == NOTIFICATION_APPLICATION_FOCUS_OUT or que == NOTIFICATION_WM_WINDOW_FOCUS_OUT) and (listo or origen or creditos):
+		if radio == null or not await radio.tocada(): pausar()
 
 func pausar() -> void:
 	if origen or creditos:

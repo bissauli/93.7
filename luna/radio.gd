@@ -65,7 +65,10 @@ static func estado() -> String: return str(_js.como()) if cual != "" else ""
 static func segundo() -> float: return float(_js.segundo()) if cual != "" else 0.0
 
 ## Un toque en el reproductor le saca el foco al juego. Eso no es irse.
-static func tocada() -> bool: return cual != "" and bool(_js.tocada())
+func tocada() -> bool:
+	if cual == "": return false
+	await get_tree().create_timer(0.12, true, false, true).timeout # recien ahi la pagina sabe quien tiene el foco
+	return bool(_js.tocada())
 
 static func _medida() -> int: return roundi(100.0 * sube * pow(_general * (Musica.volumen if cual == Musica.sonando else 1.0), 2.0))
 

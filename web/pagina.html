@@ -188,7 +188,7 @@ const casetera = window.casetera = (() => {
 		},
 		segundo: () => (lista && puesto ? yt.getCurrentTime() || 0 : desde),
 		ocupa: () => (seVe() ? (caja.offsetLeft + caja.offsetWidth + 8) / innerWidth : 0),
-		tocada: () => caja.contains(document.activeElement) || caja.matches(':hover'),
+		tocada: () => document.hasFocus() && !document.hidden,
 	};
 })();
 
