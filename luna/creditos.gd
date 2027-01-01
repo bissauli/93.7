@@ -236,7 +236,11 @@ func _letra(l: Label, cuerpo: int) -> void:
 
 func saltar() -> void: _saltar = true
 
-func _process(dt: float) -> void: vivir(minf(dt, 0.1))
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.6)
+	while dt > 0.0:
+		vivir(minf(dt, 0.1))
+		dt -= 0.1
 
 func vivir(dt: float) -> void:
 	t += dt

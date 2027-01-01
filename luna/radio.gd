@@ -17,6 +17,7 @@ static var cual := "" # lo que esta puesto
 static var sube := 1.0 # que tan fuerte la quiere la escena, de 0 a 1
 static var quieta := false # el tiempo va para atras: espera
 static var hueco := 0.0 # cuanto ocupa a la izquierda, en las medidas del juego: lo demas se corre
+static var bajo := 0.0 # hasta donde llega para abajo, si esta arriba
 static var _js: Object
 static var _busco := false
 static var _general := 1.0 # el volumen de las opciones
@@ -35,6 +36,7 @@ func _ready() -> void: callar()
 func _exit_tree() -> void:
 	callar()
 	hueco = 0.0
+	bajo = 0.0
 
 # ---------- lo que le piden ----------
 static func hay() -> bool:
@@ -49,7 +51,7 @@ static func poner(id: String, desde := 0.0) -> void:
 	quieta = false
 	sube = 0.0 if id == "pier" else 1.0 # esa aparece de a poco
 	_js.fuerza(0 if id == "pier" else _medida())
-	_js.poner(VIDEOS[id][0], VIDEOS[id][1], desde)
+	_js.poner(VIDEOS[id][0], desde)
 
 static func callar() -> void:
 	if cual != "": _js.sacar()
@@ -110,6 +112,7 @@ func _process(dt: float) -> void:
 	else:
 		_donde = "?"
 		_quieta = false
+	bajo = float(_js.llega()) * get_viewport().get_visible_rect().size.y if va > 0.0 and _donde == "arriba" else 0.0
 	if is_equal_approx(va, hueco): return
 	hueco = lerpf(hueco, va, 1.0 - exp(-7.0 * minf(dt, 0.1)))
 	if absf(hueco - va) < 0.5: hueco = va

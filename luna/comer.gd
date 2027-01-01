@@ -197,7 +197,10 @@ func _exit_tree() -> void:
 	if Radio.cual == "pier": Radio.callar()
 
 func _process(dt: float) -> void:
-	vivir(minf(dt, 0.1))
+	dt = minf(dt, 0.6) # un telefono lento pinta pocos cuadros, pero el tiempo es el mismo
+	while dt > 0.0:
+		vivir(minf(dt, 0.1))
+		dt -= 0.1
 
 func vivir(dt: float) -> void:
 	if t >= DURA: return
@@ -212,8 +215,9 @@ func vivir(dt: float) -> void:
 	_susto -= dt
 	_mastica -= dt
 	var manda := Input.get_vector("izquierda", "derecha", "adelante", "atras")
-	if manda == Vector2.ZERO and Input.is_action_pressed("sostener"):
-		manda = (((Tactil.dedo if Tactil.hay and Tactil.dedo != Vector2.INF else get_local_mouse_position()) - size * 0.5 - (lugar - cam) * zoom()) / 160.0).limit_length()
+	var va_a := Tactil.nada if Tactil.hay else get_local_mouse_position() if Input.is_action_pressed("sostener") else Vector2.INF
+	if manda == Vector2.ZERO and va_a != Vector2.INF:
+		manda = ((va_a - size * 0.5 - (lugar - cam) * zoom()) / 160.0).limit_length()
 	_quieto = 0.0 if manda != Vector2.ZERO else _quieto + dt
 	var r := radio()
 	var cerca := INF

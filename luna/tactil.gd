@@ -6,23 +6,29 @@ extends CanvasLayer
 const PALO := 92.0 # hasta donde llega el palito
 const CORRE := 1.15 # pasandose del borde, corre
 const MIRA := 1.7 # un dedo recorre menos que un mouse
+const APRENDE := 3.0 # segundos
 const AIRE := 14.0 # lo que se le perdona a la punteria
 
 static var hay := false
 static var dedo := Vector2.INF # donde esta el ultimo dedo que se apoyo
+static var nada := Vector2.INF # al principio: hacia donde se nada
 static var _seguro := false # es un telefono: no va a aparecer un mouse
 
 var juego: Node # explorar.gd
 var jugando := false
+var nadando := false # la celula y el pez: se maneja, aunque no sea el valle
 var _dibujo := Control.new()
 var _dedos := {} # dedo -> que esta haciendo
 var _base := Vector2.ZERO # donde se apoyo el palito
 var _punta := Vector2.ZERO
 var _ve := 0.0
 var _estado := [] # lo ultimo que se dibujo
+var _sigue := 0.0 # despues de un toque corto se sigue nadando un poco
+static var _aprendio := 0.0 # segundos que ya nado: con unos pocos se va el cartel
 
 static func mirar() -> void:
 	_seguro = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or "--tactil" in OS.get_cmdline_user_args()
+	if OS.has_feature("web") and JavaScriptBridge.eval("window.conDedos === true"): _seguro = true # lo que diga la pagina vale mas que el nombre del navegador
 	hay = hay or _seguro or OS.has_feature("web_macos") and DisplayServer.is_touchscreen_available() # un iPad dice que es una Mac
 
 func _init(quien: Node) -> void:
@@ -44,7 +50,7 @@ func _exit_tree() -> void:
 # ---------- donde va cada cosa ----------
 func _botones() -> Dictionary: # nombre -> [centro, radio]
 	var t := _dibujo.size
-	if not jugando: return {"pausa": [Vector2(t.x - 68, 64), 38.0]}
+	if not jugando: return {"pausa": [Vector2(t.x - 68, 64), 42.0], "saltar": [Vector2(t.x - 174, 64), 42.0]}
 	var b := {"camara": [Vector2(t.x - 130, t.y - 134), 74.0]}
 	if juego.alza > 0.3:
 		var x := 92.0 if Radio.hueco < 1.0 else t.x - 130.0 # a la izquierda esta el reproductor
@@ -61,11 +67,17 @@ func _que_hay(p: Vector2) -> String:
 	var b := _botones()
 	for n: String in b:
 		if p.distance_to(b[n][0]) < b[n][1] + AIRE: return n
-	if not jugando: return ""
+	if not jugando:
+		return "" if not nadando else "palo" if _del_palo(p) else "nada"
 	if juego._gesto.size() and p.distance_to(juego.ui.marca_donde) < 76.0: return "camara" # tocar la marca es lo mismo
-	return "palo" if p.x < _dibujo.size.x * 0.42 and p.y > _dibujo.size.y * 0.25 and "palo" not in _dedos.values() else "mira"
+	return "palo" if _del_palo(p) else "mira"
 
-func _reposo() -> Vector2: return Vector2(176, _dibujo.size.y - 172)
+func _del_palo(p: Vector2) -> bool:
+	return p.x < maxf(_dibujo.size.x * (0.42 if jugando else 0.30), _reposo().x + PALO + 20.0) and p.y > _dibujo.size.y * 0.25 and "palo" not in _dedos.values()
+
+func _reposo() -> Vector2: # en una pantalla muy baja el reproductor llega hasta ahi: se corre al costado
+	var y := _dibujo.size.y - 172
+	return Vector2(176 if y - PALO > Radio.bajo else Radio.hueco + PALO + 24.0, y)
 
 # ---------- los dedos ----------
 func _input(e: InputEvent) -> void:
@@ -92,6 +104,9 @@ func _apoyar(e: InputEventScreenTouch) -> void:
 		"palo":
 			_base = e.position
 			_punta = e.position
+		"nada":
+			nada = e.position
+			_sigue = INF
 		"camara": Input.action_press("sostener")
 		"volver": Input.action_press("rebobinar")
 
@@ -102,11 +117,13 @@ func _levantar(e: InputEventScreenTouch) -> void:
 	get_viewport().set_input_as_handled()
 	match que:
 		"palo": _soltar_palo()
+		"nada": _sigue = 0.9
 		"camara": Input.action_release("sostener")
 		"volver": Input.action_release("rebobinar")
-		"pausa", "album", "walkman":
+		"pausa", "album", "walkman", "saltar":
 			if e.canceled or _que_hay(e.position) != que: return
 			if que == "pausa": juego.pausar()
+			elif que == "saltar": juego._saltear()
 			elif que == "album": juego.sacar_album()
 			else: juego.sacar_walkman()
 
@@ -117,6 +134,7 @@ func _mover(e: InputEventScreenDrag) -> void:
 			var d := _punta - _base
 			if d.length() > PALO * 1.5: _base = _punta - d.limit_length(PALO * 1.5) # el palito sigue al dedo
 			_empujar((_punta - _base) / PALO)
+		"nada": nada = e.position
 		"mira", "camara": # con la camara apretada se apunta sin levantar el dedo
 			if jugando: juego.girar(e.relative * MIRA)
 		_: return
@@ -135,6 +153,8 @@ func _soltar_palo() -> void:
 
 func _soltar_todo() -> void:
 	_soltar_palo()
+	nada = Vector2.INF
+	_sigue = 0.0
 	for a: String in ["sostener", "rebobinar"]: Input.action_release(a)
 	for i: int in _dedos: _dedos[i] = ""
 
@@ -145,17 +165,24 @@ func _en_el_cine() -> bool: # lo dibujado: la llegada, la ida y los creditos. So
 func _process(dt: float) -> void:
 	var antes := jugando
 	jugando = hay and juego.listo and not get_tree().paused and juego.menu.pagina == "" and juego.origen == null and juego.creditos == null
-	if antes and not jugando: _soltar_todo()
+	var nadaba := nadando
+	nadando = _en_el_cine() and juego.origen != null and juego.origen._paso == "comer"
+	if antes and not jugando or nadaba and not nadando: _soltar_todo()
+	if nadando:
+		if nada != Vector2.INF:
+			_sigue -= dt
+			if _sigue <= 0.0: nada = Vector2.INF
+		if nada != Vector2.INF or _dedos.values().has("palo"): _aprendio += dt
 	if _dedos.is_empty(): Input.emulate_mouse_from_touch = not jugando # cambiarlo con un dedo apoyado dejaria el boton apretado
 	var cine := _en_el_cine()
-	_ve = move_toward(_ve, (1.0 - juego.ui.fundido if jugando else 0.55) if jugando or cine else 0.0, dt * 3.0)
+	_ve = move_toward(_ve, (1.0 - juego.ui.fundido if jugando else 1.0 if nadando else 0.8) if jugando or cine else 0.0, dt * 3.0)
 	_dibujo.visible = _ve > 0.01 and (jugando or cine)
 	if not _dibujo.visible: return
 	_dibujo.modulate.a = _ve
 	if jugando and juego.alza > 0.3:
 		for i: int in _dedos:
 			if _dedos[i] in ["mas", "menos"]: juego.zoom = clampf(juego.zoom + (0.9 if _dedos[i] == "mas" else -0.9) * dt, 0.0, 1.0)
-	var ahora := [jugando, _dedos.values(), _punta, _dibujo.size, int(Time.get_ticks_msec() / 260.0), snappedf(juego.ui.marca_lleno, 0.05), juego._gesto.is_empty(), juego.alza > 0.3, juego.visor.nuevo, juego.bolsillo.se_ve()]
+	var ahora := [jugando, nadando, nada, _aprendio < APRENDE, Radio.hueco, _dedos.values(), _punta, _dibujo.size, int(Time.get_ticks_msec() / 260.0), snappedf(juego.ui.marca_lleno, 0.05), juego._gesto.is_empty(), juego.alza > 0.3, juego.visor.nuevo, juego.bolsillo.se_ve()]
 	if ahora != _estado:
 		_estado = ahora
 		_dibujo.queue_redraw()
@@ -176,6 +203,7 @@ func _pintar() -> void:
 				if juego._gesto.is_empty(): _camara(juego.visor.nuevo)
 				else: mano(_dibujo, 1.0, false)
 			"volver": _espiral()
+			"saltar": for x: float in [-9.0, 3.0]: _linea([Vector2(x, -10), Vector2(x + 9.0, 0), Vector2(x, 10)], 3.2)
 			"pausa": for x: float in [-6.0, 6.0]: _linea([Vector2(x, -10), Vector2(x * 0.9, 0), Vector2(x, 10)], 3.4)
 			"album": _libro()
 			"walkman": _casete()
@@ -185,16 +213,31 @@ func _pintar() -> void:
 		_dibujo.draw_set_transform(Vector2.ZERO)
 		if n == "camara" and juego.ui.marca_lleno > 0.0 and not juego._gesto.is_empty():
 			_dibujo.draw_arc(p, r, -PI / 2, -PI / 2 + TAU * juego.ui.marca_lleno, 48, Pantalla.MANDARINA, 8.0, true)
-	if not jugando: return
+	if nadando:
+		if nada != Vector2.INF: # donde va el dedo
+			_dibujo.draw_circle(nada, 58.0, Color(Pantalla.MANDARINA, 0.22), true, -1.0, true)
+			_aro(nada, 58.0, Pantalla.MANDARINA, 4.0)
+		if _aprendio < APRENDE: _cartel()
+	if not jugando and not nadando: return
 	# El palito: un aro a lapiz y una mandarina.
 	var va := "palo" in _dedos.values()
 	var o := _base if va else _reposo()
 	var d := ((_punta - _base) / PALO).limit_length() * PALO if va else Vector2.ZERO
 	var corre := va and _punta.distance_to(_base) > PALO * CORRE
-	_dibujo.draw_circle(o, PALO, Color(Pantalla.PAPEL, 0.30 if va else 0.18), true, -1.0, true)
+	_dibujo.draw_circle(o, PALO, Color(Pantalla.PAPEL, 0.45 if nadando else 0.30 if va else 0.18), true, -1.0, true)
 	_aro(o, PALO, Pantalla.MANDARINA if corre else Color(Pantalla.TINTA, 0.75 if va else 0.45), 4.0 if corre else 2.4)
 	_dibujo.draw_circle(o + d, 33.0, Color(Pantalla.MANDARINA, 0.95 if va else 0.60), true, -1.0, true)
 	_aro(o + d, 33.0, Color(Pantalla.TINTA, 0.9 if va else 0.55), 2.2)
+
+## Lo que nadie adivina: en el agua se nada con el dedo.
+func _cartel() -> void:
+	var medio := Radio.hueco + (_dibujo.size.x - Radio.hueco) * 0.5
+	var l := ["Hold your finger where you want to swim", "or use the ring on the left. Eat the small ones."]
+	for i in 2:
+		var w := Pantalla.LETRA.get_string_size(l[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x
+		var p := Vector2(maxf(medio - w * 0.5, _reposo().x + PALO + 30.0), _dibujo.size.y - 104.0 + 46.0 * i)
+		_dibujo.draw_string_outline(Pantalla.LETRA, p, l[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 40, 14, Pantalla.TINTA)
+		_dibujo.draw_string(Pantalla.LETRA, p, l[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Pantalla.PAPEL)
 
 func _aro(c: Vector2, r: float, tinta: Color, ancho: float) -> void:
 	var s := floorf(Time.get_ticks_msec() / 260.0) * 1.7 + c.x

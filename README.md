@@ -79,7 +79,7 @@ Play it in the browser: **https://bissauli.github.io/93.7/** (sideways, with hea
 
 It is the debug version: the title and the pause have `Unlock all photos`, which fills in the ones you are missing and keeps the ones you took, and the pause has `Look`, other ways of painting the world. Your saves stay in the browser.
 
-Your left thumb walks (push past the edge of the ring to run) and your other thumb looks around. Hold the camera to raise it, drag to aim, `+` and `-` to zoom, and let go to take the picture. Next to something you can touch, the same button becomes a hand. The spiral runs the world backwards while you hold it. At the beginning, swim towards your finger. The note at the end has its own paper keyboard.
+Your left thumb walks (push past the edge of the ring to run) and your other thumb looks around. Hold the camera to raise it, drag to aim, `+` and `-` to zoom, and let go to take the picture. Next to something you can touch, the same button becomes a hand. The spiral runs the world backwards while you hold it. At the beginning, hold your finger where you want to swim, or use the same ring; `>>` skips what is only for watching. The note at the end has its own paper keyboard.
 
 `luna/tactil.gd`: the touch controls. `luna/teclado.gd`: the paper keyboard. `luna/alivio.gd`: paints the valley smaller when a phone can't keep up. `web/pagina.html`: the page around the game. Everything that `EXPORTAR.bat` leaves in `build/` (without `build/windows`) is what goes in the `gh-pages` branch.
 

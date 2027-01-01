@@ -130,7 +130,11 @@ func _ir(a: String) -> void:
 func saltar() -> void:
 	_saltar = true
 
-func _process(dt: float) -> void: vivir(minf(dt, 0.05))
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.6)
+	while dt > 0.0 and is_processing():
+		vivir(minf(dt, 0.05))
+		dt -= 0.05
 
 func vivir(dt: float) -> void:
 	_t += dt

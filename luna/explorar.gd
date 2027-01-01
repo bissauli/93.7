@@ -811,7 +811,7 @@ func _soltar_tiempo() -> void:
 	mariposas.calma = 4.0
 
 func _process(dt: float) -> void:
-	dt = minf(dt, 0.05)
+	dt = minf(dt, 0.1 if Tactil.hay else 0.05)
 	if origen or creditos: # el valle espera
 		var suena := 0.0
 		if origen: suena = 0.0 if origen._paso in ["comer", "aguada"] else 1.0 - origen.tapa
