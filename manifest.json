@@ -1,0 +1,10 @@
+{
+	"name": "A whisper and a sigh",
+	"short_name": "A whisper",
+	"start_url": "./",
+	"display": "fullscreen",
+	"orientation": "landscape",
+	"background_color": "#f6f5f1",
+	"theme_color": "#f6f5f1",
+	"icons": [{ "src": "icono.png", "sizes": "any", "type": "image/png" }]
+}
