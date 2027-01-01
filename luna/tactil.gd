@@ -47,8 +47,9 @@ func _botones() -> Dictionary: # nombre -> [centro, radio]
 	if not jugando: return {"pausa": [Vector2(t.x - 68, 64), 38.0]}
 	var b := {"camara": [Vector2(t.x - 130, t.y - 134), 74.0]}
 	if juego.alza > 0.3:
-		b.mas = [Vector2(92, t.y * 0.30), 42.0]
-		b.menos = [Vector2(92, t.y * 0.30 + 112.0), 42.0]
+		var x := 92.0 if Radio.hueco < 1.0 else t.x - 130.0 # a la izquierda esta el reproductor
+		b.mas = [Vector2(x, t.y * 0.30), 42.0]
+		b.menos = [Vector2(x, t.y * 0.30 + 112.0), 42.0]
 		return b
 	b.volver = [Vector2(t.x - 292, t.y - 86), 46.0]
 	b.pausa = [Vector2(t.x - 68, 64), 38.0]

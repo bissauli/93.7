@@ -8,6 +8,9 @@ signal otra_vez
 
 const CANCION := "res://luna/musica/original/endstart.ogg"
 const DURA := 138.3
+const DE := 44.46 # los mismos que en creditos.py: donde se deja la primera parte,
+const A := 252.14 # donde se entra a la ultima
+const FIN := 346.0 # y donde termina
 const COMPAS := 3.147 # segundos
 const ENTRA := 5.70
 const CADA := COMPAS * 2.0
@@ -56,6 +59,10 @@ var _giro_visto := 0.0
 var _boton: Piezas.Etiqueta
 var _fin: Label
 var _listo := false
+var _salto := 0.0 # segundos que se le espera a YouTube
+var _adelantada := false
+var _hoja := ColorRect.new()
+var _gracias := Control.new() # a Syd Matters, con las canciones
 var _saltar := false
 var _tapa := ColorRect.new()
 var _flores := Node2D.new() # atras del planeta
@@ -75,9 +82,9 @@ func _ready() -> void:
 	_todo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_todo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_todo)
-	var hoja := ColorRect.new()
-	hoja.color = Pantalla.PAPEL
-	_llenar(hoja, _todo)
+	_hoja.color = Pantalla.PAPEL
+	_hoja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_todo.add_child(_hoja)
 	_vista.size = Vector2i(560, 560)
 	_vista.msaa_3d = Viewport.MSAA_4X
 	_vista.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -144,6 +151,7 @@ func _ready() -> void:
 	_boton.visible = false
 	_boton.pressed.connect(func() -> void: otra_vez.emit())
 	_todo.add_child(_boton)
+	_agradecer()
 	var grano := ColorRect.new()
 	grano.material = Comer.material("grano")
 	_llenar(grano, self)
@@ -155,6 +163,63 @@ func _ready() -> void:
 		musica.volume_db = -3.0
 		add_child(musica)
 		musica.play()
+	else: Radio.poner("endstart") # en la web
+	_acomodar()
+
+func _exit_tree() -> void:
+	if Radio.cual == "endstart": Radio.callar()
+
+## En la web es la cancion entera, y se hace con ella lo mismo que luna/creditos.py: el comienzo, y de ahi al final, unidos en el mismo golpe del compas.
+func _seguir(dt: float) -> void:
+	if Radio.estado() != "suena": return
+	var s := Radio.segundo()
+	_salto -= dt
+	if _saltar and not _adelantada:
+		_adelantada = true
+		_saltar_a(A - DE + minf(t, DURA - 8.0))
+	elif s < A - 2.0:
+		if _salto > 0.0: return # todavia no llego
+		Radio.sube = 1.0 - smoothstep(DE - 0.35, DE, s)
+		if s >= DE: _saltar_a(A)
+		else: t = Radio.al_compas("endstart", s, t, dt, 8.0)
+	else:
+		Radio.sube = move_toward(Radio.sube, 1.0, dt / 0.35) if s < FIN - 1.0 else 1.0 - smoothstep(FIN - 1.0, FIN, s)
+		if s >= FIN: Radio.callar()
+		elif not _saltar: t = Radio.al_compas("endstart", s - A + DE, t, dt, 8.0)
+
+func _saltar_a(s: float) -> void:
+	Radio.ir_a(s)
+	_salto = 5.0
+
+## El reproductor ocupa un costado: todo entra en lo que queda.
+func _acomodar() -> void:
+	var v := get_viewport().get_visible_rect().size
+	var libre := v.x - Radio.hueco
+	var k := minf(libre / 1080.0, 1.0)
+	_todo.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_todo.position = Vector2(Radio.hueco, 0)
+	_todo.scale = Vector2.ONE * k
+	_todo.size = Vector2(libre, v.y) / k
+	_hoja.position = Vector2(-Radio.hueco / k, 0)
+	_hoja.size = v / k
+
+## Lo ultimo que se lee.
+func _agradecer() -> void:
+	_gracias.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gracias.modulate.a = 0.0
+	_todo.add_child(_gracias)
+	var canciones := ["pier", "stoneman", "olympus", "bones", "eyes", "tired", "endstart"].map(func(id: String) -> String: return Radio.VIDEOS[id][1])
+	for q: Array in [ # texto, cuerpo, donde queda el medio de arriba
+		["All the music is by", 34, Vector2(-365, -150)], ["Syd Matters", 68, Vector2(-365, -112)], ["Thank you for the songs.", 34, Vector2(-365, -14)],
+		["The songs", 34, Vector2(365, -178)], ["\n".join(canciones), 34, Vector2(365, -128)],
+		["A small tribute. The songs belong to their authors.", 26, Vector2(0, 292)]]:
+		var l := Label.new()
+		_letra(l, q[1])
+		l.text = q[0]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.size = Vector2(1000, 0)
+		l.position = q[2] - Vector2(500, 0)
+		_gracias.add_child(l)
 
 func _llenar(c: Control, padre: Node) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -181,8 +246,10 @@ func vivir(dt: float) -> void:
 	elif musica.playing and DisplayServer.get_name() != "headless":
 		var suena := musica.get_playback_position() + AudioServer.get_time_since_last_mix()
 		if absf(suena - t) > 0.12: t = maxf(suena, t - dt)
+	elif Radio.cual == "endstart": _seguir(dt)
+	_acomodar()
 	(_tapa.material as ShaderMaterial).set_shader_parameter("fundido", 1.0 - smoothstep(0.0, 2.2, t))
-	(_tapa.material as ShaderMaterial).set_shader_parameter("relacion", _todo.size.x / maxf(_todo.size.y, 1.0))
+	(_tapa.material as ShaderMaterial).set_shader_parameter("relacion", _tapa.size.x / maxf(_tapa.size.y, 1.0))
 	if t < FINAL: _un_panel(dt)
 	else: _terminar(dt)
 
@@ -292,16 +359,19 @@ func _terminar(dt: float) -> void:
 	_fin.position = medio + Vector2(-250.0, -262.0)
 	_fin.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_fin.modulate.a = smoothstep(24.0, 25.5, u)
+	_gracias.position = medio
+	_gracias.modulate.a = smoothstep(25.5, 27.5, u)
 	if u > 24.0 and not _listo:
 		_listo = true
 		termino.emit()
 	if u > 25.2 + (0.0 if _saltar else 1.6) and not _boton.visible:
 		_boton.visible = true
-		_boton.position = medio + Vector2(-_boton.custom_minimum_size.x * 0.5, 108.0)
 		Lapiz.mudo = true
 		_boton.grab_focus()
 		Lapiz.mudo = false
-	if _boton.visible: _boton.modulate.a = move_toward(_boton.modulate.a, 1.0, dt / 1.2)
+	if _boton.visible:
+		_boton.position = medio + Vector2(-_boton.custom_minimum_size.x * 0.5, 108.0)
+		_boton.modulate.a = move_toward(_boton.modulate.a, 1.0, dt / 1.2)
 
 func _planeta() -> void: # del color de quien se va, con un charco de cada lugar
 	var k := int(t * Bicho.REDIBUJA) % Bicho.VERSIONES

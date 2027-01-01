@@ -89,6 +89,7 @@ func _ready() -> void:
 		musica.playback_type = AudioServer.PLAYBACK_TYPE_STREAM # en la web, si no, el canal no tiene efectos
 		add_child(musica)
 		musica.play()
+	else: Radio.poner("pier") # en la web
 	for i in 22: _nacer(true)
 
 func brio() -> float:
@@ -108,6 +109,7 @@ func _aclarar() -> void:
 	_eco.dry = lerpf(0.55, 1.0, _claro)
 	AudioServer.set_bus_volume_db(_canal, lerpf(-9.0, -3.0, sqrt(_claro)))
 	for i in 2: AudioServer.set_bus_effect_enabled(_canal, i, _claro < 1.0)
+	if Radio.cual == "pier": Radio.sube = pow(_claro, 0.6) # a YouTube no se le puede poner agua: empieza muda y sube con la misma luz
 
 func pez() -> float: return smoothstep(CAMBIA.x, CAMBIA.y, t)
 ## El radio en el agua; en la pantalla lo achica zoom().
@@ -191,6 +193,9 @@ func _morder(o: Dictionary) -> void:
 	va += (lugar - o.p as Vector2).normalized() * radio() * 9.0
 	o.v = -o.v
 
+func _exit_tree() -> void:
+	if Radio.cual == "pier": Radio.callar()
+
 func _process(dt: float) -> void:
 	vivir(minf(dt, 0.1))
 
@@ -200,6 +205,7 @@ func vivir(dt: float) -> void:
 	if musica.playing and DisplayServer.get_name() != "headless": # manda la cancion
 		var suena := musica.get_playback_position() + AudioServer.get_time_since_last_mix()
 		if absf(suena - t) > 0.15: t = maxf(suena, t - dt)
+	else: t = Radio.al_compas("pier", Radio.segundo(), t, dt, 45.0)
 	# Aunque no se coma nada, al final se llega: el agua tambien alimenta.
 	var piso := t / DURA * lerpf(0.55, 1.0, smoothstep(DURA * 0.80, DURA, t))
 	if g < piso: g = minf(g + dt * 0.05, piso)

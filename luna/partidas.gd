@@ -5,7 +5,7 @@ class_name Partidas
 const TOPE := 6
 
 static var raiz := "user://"
-## La version de prueba: el boton que da todas las fotos, y sus propias partidas. Solo la tiene lo exportado con "Windows debug".
+## La version de prueba: el boton que da todas las fotos, y sus propias partidas. La tienen "Windows debug" y la web.
 static var truco := OS.has_feature("truco")
 static var papelera := true # lo borrado va a la papelera, si el sistema tiene
 static var actual := 1
@@ -23,8 +23,9 @@ static func lista() -> Array:
 	return range(1, TOPE + 1).filter(hay)
 
 ## La de prueba guarda todo aparte (user://debug): nunca toca las fotos ni las opciones del juego de verdad.
+## La web es una sola: ahi se sigue con las partidas que ya habia.
 static func apartar() -> void:
-	if not truco or raiz != "user://": return
+	if not truco or raiz != "user://" or OS.has_feature("web"): return
 	raiz = "user://debug/"
 	DirAccess.make_dir_recursive_absolute(raiz)
 	var menu := load("res://luna/menu.gd") as GDScript

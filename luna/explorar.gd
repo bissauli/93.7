@@ -118,6 +118,7 @@ func _ready() -> void:
 	add_child(tactil)
 	alivio = Alivio.new(self)
 	add_child(alivio)
+	add_child(Radio.new(self))
 	musica.lejos = menu.de_lejos
 	musica.leyendo = func() -> bool: return menu.pagina == "fotos"
 	menu.seguir.connect(seguir)
@@ -151,6 +152,7 @@ func _ready() -> void:
 	create_tween().tween_property(ui, "fundido", 0.0, 1.6).set_trans(Tween.TRANS_SINE)
 	menu.ir("titulo")
 	musica.empezar_titulo()
+	if Partidas.despues != "jugar" and (Vuelta.visto or Fotos.cuantas() > 0): Radio.poner("pier") # si no, suena enseguida: al salir del agua
 	match Partidas.despues:
 		"jugar": empezar.call_deferred()
 		"partidas": menu.abrir("partidas")
@@ -167,6 +169,7 @@ func empezar() -> void:
 	_perdona = true
 	sonido.empezar()
 	musica.dejar_titulo()
+	if Radio.cual == "pier": Radio.callar()
 	ui.volar_titulo()
 	_llegada = create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
 	_llegada.tween_property(cam, "position", mundo.en(0, 9.0, OJOS), 1.6)
@@ -247,14 +250,21 @@ func _huellas() -> void:
 	mundo.sujetos_quietos.append(d)
 	if _encontradas.size() == Fotos.LISTA.size(): _se_puede_dejar(d)
 
+var _de_a_una := false # como en la web
 ## Solo en la version de prueba: las que faltan se llenan con los dibujos del juego. Las que ya estaban quedan.
 func _todas() -> void:
 	if not Partidas.truco: return
 	var faltan := Fotos.LISTA.filter(func(f: Array) -> bool: return not Fotos.tiene(f[0]))
-	var dibujos := faltan.map(func(f: Array) -> Image: return (load("res://luna/vistas/%s.webp" % f[0]) as Texture2D).get_image())
+	var dibujo := func(i: int) -> Image: return (load("res://luna/vistas/%s.webp" % faltan[i][0]) as Texture2D).get_image()
 	var hechas: Array[PackedByteArray] = []
 	hechas.resize(faltan.size())
-	if faltan.size(): # comprimirlas de a una dejaba el juego quieto cuatro segundos
+	if OS.has_feature("web") or _de_a_una: # hay un solo hilo y poca memoria: de a una, y contandolas
+		for i in faltan.size():
+			menu.revelar(i + 1, faltan.size())
+			for k in 2: await get_tree().process_frame # que llegue a verse
+			hechas[i] = (dibujo.call(i) as Image).save_webp_to_buffer(true, 0.92)
+	elif faltan.size(): # comprimirlas de a una dejaba el juego quieto cuatro segundos
+		var dibujos := range(faltan.size()).map(dibujo)
 		WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(i: int) -> void: hechas[i] = dibujos[i].save_webp_to_buffer(true, 0.92), faltan.size(), -1, true))
 	DirAccess.make_dir_recursive_absolute(Fotos.carpeta)
 	var rollo := Fotos.rollo()
@@ -271,6 +281,7 @@ func _todas() -> void:
 	if not Vuelta.visto: Vuelta.llegar()
 	if guia != "": _buscar_foto("")
 	if _encontradas.size() == Fotos.LISTA.size(): _se_puede_dejar(mundo.sujetos_quietos[0])
+	menu.revelar(0, 0)
 	menu.abrir("fotos")
 
 func _se_puede_dejar(d: Node3D) -> void:
@@ -315,6 +326,7 @@ func _otra_vez() -> void:
 	arrugado.sonido = sonido
 	add_child(arrugado)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	Radio.callar() # el papel y el teclado necesitan todo el lugar
 	creditos._todo.visible = false
 	creditos.set_process(false)
 	arrugado.termino.connect(func() -> void:
@@ -618,7 +630,9 @@ func _despejar() -> void:
 ## Un toque en el album: suena ahi mismo.
 func _del_album(id: String) -> void:
 	if Musica.sonando == id: musica.parar()
-	else: musica.poner(id)
+	else:
+		musica.poner(id)
+		if Radio.hay(): menu.abrir("walkman") # en la web la musica se ve: al lado del Walkman hay lugar
 
 # ---------- hacia una que falta ----------
 ## Se elige en el album y se cierra: la brujula muestra para donde queda. Elegirla otra vez la suelta.
@@ -840,7 +854,7 @@ func _process(dt: float) -> void:
 
 # ---------- pausa ----------
 func _notification(que: int) -> void:
-	if (que == NOTIFICATION_APPLICATION_FOCUS_OUT or que == NOTIFICATION_WM_WINDOW_FOCUS_OUT) and (listo or origen or creditos):
+	if (que == NOTIFICATION_APPLICATION_FOCUS_OUT or que == NOTIFICATION_WM_WINDOW_FOCUS_OUT) and (listo or origen or creditos) and not Radio.tocada():
 		pausar()
 
 func pausar() -> void:

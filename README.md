@@ -77,6 +77,8 @@ The little painted planet in the corner is the compass. It is the real map, it t
 
 Play it in the browser: **https://bissauli.github.io/93.7/** (sideways, with headphones).
 
+It is the debug version: the title and the pause have `Unlock all photos`, which fills in the ones you are missing and keeps the ones you took, and the pause has `Look`, other ways of painting the world. Your saves stay in the browser.
+
 Your left thumb walks (push past the edge of the ring to run) and your other thumb looks around. Hold the camera to raise it, drag to aim, `+` and `-` to zoom, and let go to take the picture. Next to something you can touch, the same button becomes a hand. The spiral runs the world backwards while you hold it. At the beginning, swim towards your finger. The note at the end has its own paper keyboard.
 
 `luna/tactil.gd`: the touch controls. `luna/teclado.gd`: the paper keyboard. `luna/alivio.gd`: paints the valley smaller when a phone can't keep up. `web/pagina.html`: the page around the game. Everything that `EXPORTAR.bat` leaves in `build/` (without `build/windows`) is what goes in the `gh-pages` branch.
@@ -136,6 +138,8 @@ The five tapes are 8-bit arrangements of compositions by Syd Matters: *Stone Man
 *My Lover's on the Pier* plays while you grow and *End & Start Again*, shortened, over the credits. Both are the original recordings by Syd Matters.
 
 None of that music is in this repository, neither the 8-bit versions nor the originals. Without it the game plays the same: the tapes turn in silence.
+
+In the browser the songs come from YouTube, in its own player, always in sight next to the game: the videos on Syd Matters' channel and the ones YouTube makes for their records (`VIDEOS` in `luna/radio.gd`). *My Lover's on the Pier* starts silent and comes up with the light; *End & Start Again* plays its beginning and jumps to its last part on the same beat as `luna/creditos.py`. If YouTube does not answer, the game goes on without music. `web/pagina.html` has the other half, the one that talks to the player.
 
 Every other sound is a real recording, all of them CC0: see `luna/sonidos/CREDITOS.md`.
 

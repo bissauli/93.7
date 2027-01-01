@@ -29,6 +29,7 @@ var _lista := CenterContainer.new() # renglones de la hoja
 var _version: Piezas.Etiqueta
 var pagina := "" # "", titulo, pausa, opciones, teclas, fotos, walkman, partidas, borrar
 var _pila: Array[String] = []
+var _revela: ColorRect
 var album := Album.new()
 var estuche := Estuche.new()
 var _pluma := Piezas.Pluma.new()
@@ -286,6 +287,23 @@ func _palabra(col: Node, texto: String, hace: Callable) -> void:
 func _truco(col: Node) -> void:
 	if Partidas.truco and Fotos.cuantas() < Fotos.LISTA.size(): _palabra(col, "Unlock all photos", func(): todas.emit())
 
+## Mientras se revelan todas, en el telefono tarda: va la cuenta y nada mas que tocar. Con 0 vuelve lo de antes.
+func revelar(va: int, de: int) -> void:
+	if va == 0:
+		if _revela: _revela.queue_free()
+		_revela = null
+		return
+	if _revela == null:
+		_revela = ColorRect.new()
+		_revela.color = Color(Pantalla.PAPEL, 0.94)
+		_llenar(self, _revela)
+		_revela.mouse_filter = Control.MOUSE_FILTER_STOP
+		var l := _tinta("", 58)
+		_llenar(_revela, l)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	(_revela.get_child(0) as Label).text = "Developing photo %d of %d" % [va, de]
+
 func _tinta(t: String, cuerpo: int, ancho := 0.0) -> Label:
 	var l := Label.new()
 	l.text = t
@@ -394,6 +412,9 @@ func atras() -> void:
 		_pila = resto
 
 func _input(e: InputEvent) -> void:
+	if _revela:
+		if not e is InputEventMouseMotion: get_viewport().set_input_as_handled()
+		return
 	if not visible or pagina == "": # el album todavia se esta guardando
 		return
 	if _espera.size() and (e is InputEventKey or e is InputEventMouseButton) and e.pressed and not e.is_echo():

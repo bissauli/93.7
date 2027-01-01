@@ -21,7 +21,7 @@ $GODOT_HEAD_INCLUDE
 html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f5f1; overscroll-behavior: none; }
 body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #canvas { display: block; outline: none; }
-.hoja { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5vmin; padding: 6vmin; box-sizing: border-box; text-align: center;
+.hoja { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5vmin; padding: 6vmin; box-sizing: border-box; text-align: center;
 	font: 24px Letra, sans-serif; color: #201b33; background: radial-gradient(120% 90% at 25% 15%, #f3e2ee 0, transparent 60%), radial-gradient(110% 90% at 85% 90%, #fbe2cd 0, transparent 60%), #f6f5f1; }
 .hoja[hidden] { display: none; }
 h1 { margin: 0; font-size: clamp(38px, 11vmin, 92px); font-weight: normal; line-height: 1; }
@@ -30,12 +30,24 @@ p { margin: 0; line-height: 1.3; }
 #linea { width: min(70vw, 420px); height: 34px; overflow: visible; }
 #empezar { font: 30px Letra, sans-serif; color: #fdf2e6; background: #6e1426; border: 0; padding: 14px 40px 16px; transform: rotate(-1.4deg); box-shadow: 0 0 0 4px #f6f5f1, 3px 7px 0 2px rgba(25, 15, 40, .22); cursor: pointer; }
 #empezar[hidden] { display: none; }
+#caja { position: fixed; z-index: 5; box-sizing: border-box; padding: 5px 5px 0; background: #fdfbf4; box-shadow: 1px 4px 0 1px rgba(25, 15, 40, .18); visibility: hidden; }
+#caja.se-ve { visibility: visible; }
+#caja iframe { display: block; border: 0; width: 100%; height: 100%; }
+#marco { width: 100%; }
+#pie { display: flex; align-items: center; height: 26px; font: 15px/26px Letra, sans-serif; color: #201b33; }
+#pie span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#basta { font: inherit; color: #6e1426; background: none; border: 0; padding: 0 2px 0 10px; height: 26px; cursor: pointer; }
 #girar svg { width: 30vmin; animation: gira 3.2s ease-in-out infinite; }
 @keyframes gira { 0%, 25% { transform: rotate(0) } 55%, 85% { transform: rotate(90deg) } 100% { transform: rotate(90deg); opacity: 0 } }
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0"></canvas>
+
+<div id="caja">
+	<div id="marco"><div id="video"></div></div>
+	<div id="pie"><span id="que"></span><button id="basta">stop</button></div>
+</div>
 
 <div class="hoja" id="tapa">
 	<h1>A whisper and a sigh</h1>
@@ -86,8 +98,105 @@ function falla(e) {
 	dice(typeof e === 'string' ? e : 'Something went wrong: ' + (e && e.message || e) + '. Reloading the page may help.');
 }
 
+// La musica: el reproductor de YouTube, tal cual es, al lado del juego. Lo maneja luna/radio.gd.
+// Solo suena mientras se lo ve; si YouTube no contesta, el juego sigue en silencio.
+const casetera = window.casetera = (() => {
+	const caja = $('caja');
+	let yt = null, lista = false, rota = false, pedida = false;
+	let video = '', desde = 0, puesto = ''; // lo que se pidio, y lo que ya esta cargado
+	let lugar = '', espera = false, volumen = 100;
+	let corre = false, seguia = true, termino = false, basta = false, aviso = 0;
+
+	const estadoYT = () => (lista ? yt.getPlayerState() : -1);
+	const seVe = () => lista && !rota && video !== '' && lugar !== '' && $('girar').hidden;
+	const nombre = (t) => { $('que').textContent = t; };
+	let titulo = '';
+
+	function cargar() { // una sola vez, con el toque que abre el juego
+		if (pedida) return;
+		pedida = true;
+		const s = document.createElement('script');
+		s.src = 'https://www.youtube.com/iframe_api';
+		s.onerror = () => { rota = true; };
+		window.onYouTubeIframeAPIReady = () => {
+			yt = new YT.Player('video', { width: '100%', height: '100%', host: 'https://www.youtube-nocookie.com',
+				playerVars: { playsinline: 1, rel: 0, origin: location.origin },
+				events: {
+					onReady: () => { lista = true; yt.setVolume(volumen); arreglar(); },
+					onStateChange: (e) => {
+						if (e.data === 0 && corre) termino = true;
+						if (e.data === 1) { nombre(titulo); if (!corre) yt.pauseVideo(); }
+					},
+					onError: (e) => { console.warn('YouTube', e.data, puesto); malos.add(puesto); arreglar(); },
+				} });
+		};
+		document.head.append(s);
+	}
+	const malos = new Set();
+
+	function acomodar() { // 200 x 200 es lo menos que pide YouTube
+		const w = innerWidth, h = innerHeight;
+		const alto = Math.max(200, Math.min(h * 0.27, 270)), ancho = Math.max(200, Math.min(w * 0.25, alto * 16 / 9));
+		$('marco').style.height = alto + 'px';
+		caja.style.width = ancho + 10 + 'px';
+		caja.style.left = '8px';
+		const todo = alto + 31;
+		caja.style.top = (lugar === 'medio' ? (h - todo) / 2 : lugar === 'abajo' ? h - todo - 8 : 6) + 'px';
+		arreglar();
+	}
+
+	function arreglar() { // que el reproductor haga lo que se pidio
+		const ve = seVe() && !malos.has(video);
+		caja.classList.toggle('se-ve', ve);
+		if (!lista) return;
+		const debe = ve && !espera && !document.hidden && !termino;
+		if (debe === corre && (!debe || puesto === video)) return;
+		if (debe && puesto !== video) {
+			puesto = video;
+			corre = seguia = true;
+			nombre(titulo);
+			yt.loadVideoById({ videoId: video, startSeconds: desde });
+			clearTimeout(aviso);
+			aviso = setTimeout(() => { if (corre && estadoYT() !== 1) nombre('quiet? press play'); }, 5000);
+		} else if (debe) {
+			corre = true;
+			if (seguia) yt.playVideo();
+		} else {
+			corre = false;
+			seguia = estadoYT() !== 2; // si la paro quien juega, queda parada
+			yt.pauseVideo();
+		}
+	}
+	$('basta').onclick = () => { basta = true; $('canvas').focus(); };
+	document.addEventListener('visibilitychange', arreglar);
+	$('canvas').addEventListener('pointerdown', () => $('canvas').focus()); // vuelve del reproductor
+
+	return {
+		cargar, acomodar,
+		poner(v, t, s) { video = v; titulo = t + ', Syd Matters'; desde = s; puesto = ''; termino = basta = espera = false; if (corre) { corre = false; yt.pauseVideo(); } acomodar(); },
+		sacar() { video = ''; basta = termino = espera = false; arreglar(); puesto = ''; },
+		mostrar(l) { lugar = l; acomodar(); },
+		esperar(si) { espera = si; arreglar(); },
+		ir(s) { if (lista && puesto) yt.seekTo(s, true); },
+		fuerza(v) { volumen = v; if (lista) yt.setVolume(v); },
+		como() {
+			if (basta) return 'basta';
+			if (rota || malos.has(video)) return 'falla';
+			if (termino) return 'fin';
+			const e = puesto ? estadoYT() : -1;
+			return e === 1 ? 'suena' : e === 2 ? 'pausa' : 'espera';
+		},
+		segundo: () => (lista && puesto ? yt.getCurrentTime() || 0 : desde),
+		ocupa: () => (seVe() ? (caja.offsetLeft + caja.offsetWidth + 8) / innerWidth : 0),
+		tocada: () => caja.contains(document.activeElement) || caja.matches(':hover'),
+	};
+})();
+
 const acostado = () => innerWidth >= innerHeight;
-function mirar() { $('girar').hidden = !(jugando && dedos && !acostado()); }
+function mirar() {
+	$('girar').hidden = !(jugando && dedos && !acostado());
+	casetera.acomodar();
+}
 addEventListener('resize', mirar);
 addEventListener('orientationchange', mirar);
 
@@ -115,6 +224,7 @@ async function pantallaEntera() { // el iPhone no deja: ahi queda como esta
 	$('empezar').onclick = async () => {
 		$('empezar').hidden = true;
 		dice('opening...');
+		casetera.cargar();
 		if (dedos) await Promise.race([pantallaEntera(), new Promise((r) => setTimeout(r, 1500))]);
 		jugando = true;
 		mirar();

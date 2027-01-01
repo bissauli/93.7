@@ -66,7 +66,7 @@ func _ready() -> void:
 	visible = false
 
 func acomodar() -> void:
-	var en := RINCON_DEDOS if Tactil.hay else RINCON
+	var en := RINCON_DEDOS + Vector2(Radio.hueco, 0) if Tactil.hay else RINCON
 	var medio := R * 1.45
 	for c: Control in [_bola, _abajo, _dibujos, _letras]:
 		c.set_anchors_preset(Control.PRESET_TOP_LEFT if Tactil.hay else Control.PRESET_BOTTOM_LEFT)

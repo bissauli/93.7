@@ -44,7 +44,7 @@ func _ready() -> void:
 	_dibujo.material = _tiza
 
 func acomodar() -> void:
-	_esquina = ESQUINA_DEDOS if Tactil.hay else ESQUINA
+	_esquina = (ESQUINA_DEDOS if Tactil.hay else ESQUINA) + Vector2(Radio.hueco, 0)
 	_dibujo.position = _esquina
 
 ## lleno = cuanto queda, de 0 a 1.

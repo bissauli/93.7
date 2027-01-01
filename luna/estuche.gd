@@ -243,7 +243,7 @@ func apretar(i: int) -> void:
 func _gui_input(e: InputEvent) -> void:
 	if _va < 0 or _t >= 0.0 or _v >= 0.0: return
 	if e is InputEventMouseButton:
-		if e.button_index == MOUSE_BUTTON_LEFT: _agarrado = e.pressed and e.position.x > size.x * 0.42
+		if e.button_index == MOUSE_BUTTON_LEFT: _agarrado = e.pressed and e.position.x > Radio.hueco + (size.x - Radio.hueco) * 0.42
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP: _cerca = minf(_cerca + 0.2, 1.0)
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN: _cerca = maxf(_cerca - 0.2, 0.0)
 	elif e is InputEventMouseMotion and _agarrado:
@@ -274,11 +274,12 @@ func _process(dt: float) -> void:
 	var k := 1.0 - pow(1.0 - _u, 3.0)
 	_velo.modulate.a = k
 	_encima.modulate.a = smoothstep(0.5, 1.0, _u)
-	_ojo.position.z = maxf(1.70 / (t.x / t.y) - 1.0, 0.0) * LEJOS # en una pantalla angosta, mas atras
+	_ojo.position.z = maxf(1.70 / ((size.x - Radio.hueco) / maxf(size.y, 1.0)) - 1.0, 0.0) * LEJOS # en una pantalla angosta, mas atras
+	_ojo.h_offset = -Radio.hueco / maxf(size.y, 1.0) * tan(deg_to_rad(_ojo.fov * 0.5)) * (LEJOS + _ojo.position.z) # y al costado del reproductor
 	_posar_walkman(dt, k)
 	_posar_cosas(dt, k)
 	_posar_botones()
-	_back.position = Vector2(size.x * 0.43 - _back.size.x * 0.5, size.y - _back.size.y - 26.0) # lejos del cable
+	_back.position = Vector2(Radio.hueco + (size.x - Radio.hueco) * 0.43 - _back.size.x * 0.5, size.y - _back.size.y - 26.0) # lejos del cable
 	_back.modulate.a = _encima.modulate.a
 	_encima.queue_redraw()
 

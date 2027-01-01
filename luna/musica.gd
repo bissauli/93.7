@@ -243,15 +243,20 @@ func _acompanar(dt: float) -> void:
 		_titulo.stream = null
 
 # ---------- volver atras ----------
-func cuadro() -> Array: return [sonando, _cancion.get_playback_position() if _cancion.playing else -1.0]
+func cuadro() -> Array: return [sonando, _cancion.get_playback_position() if _cancion.playing else Radio.segundo() if Radio.cual != "" else -1.0]
 
 func frenar() -> void:
 	_sonaba = _cancion.playing
+	Radio.quieta = true
 	for p: AudioStreamPlayer in [_cancion, _ruido, _titulo]: p.stream_paused = true
 
 ## La cinta sigue desde donde quedo, y toma velocidad de a poco.
 func seguir_desde(q: Array) -> void:
 	for p: AudioStreamPlayer in [_cancion, _ruido, _titulo]: p.stream_paused = false
+	Radio.quieta = false
+	if Radio.cual != "" and q.size() and q[0] == Radio.cual and q[1] >= 0.0:
+		Radio.ir_a(q[1])
+		marcha = 0.0
 	if not _sonaba: return
 	if q.size() and q[0] == sonando and q[1] >= 0.0: _cancion.play(q[1])
 	marcha = 0.0
@@ -275,6 +280,8 @@ func parar(tecla := TECLA) -> void:
 	_vuelve = -1.0
 	_en(tecla, func() -> void:
 		_golpe("salta", -13.0)
+		_guardar_lugar()
+		Radio.callar()
 		_anda = false) # la cinta se frena sola, y con ella la voz
 	sonando = ""
 
@@ -314,12 +321,15 @@ func _arrancar(desde: float) -> void:
 	marcha = 0.0
 	_entra = 0.0
 	_anda = true
-	_en(0.45, func() -> void: _cancion.play(desde))
+	_en(0.45, func() -> void:
+		if _cancion.stream: _cancion.play(desde)
+		else: Radio.poner(sonando, desde))
 
 func _cortar() -> void:
 	_falta.clear()
 	_vuelve = -1.0
 	_guardar_lugar()
+	Radio.callar()
 	_anda = false
 	marcha = 0.0
 	_cancion.stop()
@@ -327,6 +337,14 @@ func _cortar() -> void:
 
 func _guardar_lugar() -> void:
 	if _cancion.playing: _donde[_cancion.stream.resource_path.get_file().get_basename()] = _cancion.get_playback_position()
+	elif Radio.cual != "" and not fila(Radio.cual).is_empty(): _donde[Radio.cual] = Radio.segundo()
+
+## YouTube llego al final de la cancion, no pudo, o le dijeron basta.
+func termino_la_radio() -> void:
+	var id := sonando
+	parar(0.0)
+	Radio.callar()
+	_donde.erase(id)
 
 ## Se acabo: un rato de ruido y vuelve a empezar, hasta que alguien la pare.
 func _termino() -> void:
@@ -336,7 +354,7 @@ func _termino() -> void:
 	_en(2.6, func() -> void: _cancion.play())
 
 func _notification(que: int) -> void:
-	if _cancion == null: return
+	if _cancion == null or que == NOTIFICATION_APPLICATION_FOCUS_OUT and Radio.tocada(): return
 	if que == NOTIFICATION_APPLICATION_FOCUS_OUT or que == NOTIFICATION_APPLICATION_FOCUS_IN:
 		for p: AudioStreamPlayer in [_cancion, _ruido, _titulo]: p.stream_paused = que == NOTIFICATION_APPLICATION_FOCUS_OUT
 
@@ -373,5 +391,5 @@ func _process(dt: float) -> void:
 	_cancion.pitch_scale = maxf(paso * marcha, 0.05)
 	_ruido.pitch_scale = maxf(marcha, 0.2)
 	_cancion.volume_db = FUERZA + linear_to_db(maxf(marcha * _entra * (1.0 - 0.28 * flojo), 0.0001))
-	_ruido.volume_db = RUIDO + linear_to_db(maxf(marcha, 0.0001))
+	_ruido.volume_db = RUIDO + linear_to_db(maxf(marcha, 0.0001)) if Radio.cual == "" else -80.0 # a esa no se le agrega nada
 	_corte.cutoff_hz = CORTE * (1.0 - 0.45 * flojo)
