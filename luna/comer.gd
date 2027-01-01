@@ -207,7 +207,7 @@ func vivir(dt: float) -> void:
 	_mastica -= dt
 	var manda := Input.get_vector("izquierda", "derecha", "adelante", "atras")
 	if manda == Vector2.ZERO and Input.is_action_pressed("sostener"):
-		manda = ((get_local_mouse_position() - size * 0.5 - (lugar - cam) * zoom()) / 160.0).limit_length()
+		manda = (((Tactil.dedo if Tactil.hay and Tactil.dedo != Vector2.INF else get_local_mouse_position()) - size * 0.5 - (lugar - cam) * zoom()) / 160.0).limit_length()
 	_quieto = 0.0 if manda != Vector2.ZERO else _quieto + dt
 	var r := radio()
 	var cerca := INF

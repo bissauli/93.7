@@ -33,6 +33,8 @@ var brujula: Brujula
 var guia := "" # la foto que falta y que se esta buscando
 var menu: Menu
 var tiempo: Tiempo
+var tactil: Tactil
+var alivio: Alivio
 var rebobinado: Rebobinado
 var cam: Camera3D
 var _mira := Vector2(0, 0.02)
@@ -70,6 +72,7 @@ var _salio := Vector3.INF # de donde se empezo a caminar
 var _camino := 0.0
 
 func _ready() -> void:
+	Tactil.mirar()
 	Partidas.apartar()
 	Partidas.leer()
 	mundo = Valle.new()
@@ -111,6 +114,10 @@ func _ready() -> void:
 	add_child(rebobinado)
 	menu = Menu.new()
 	add_child(menu)
+	tactil = Tactil.new(self)
+	add_child(tactil)
+	alivio = Alivio.new(self)
+	add_child(alivio)
 	musica.lejos = menu.de_lejos
 	musica.leyendo = func() -> bool: return menu.pagina == "fotos"
 	menu.seguir.connect(seguir)
@@ -156,7 +163,7 @@ func empezar() -> void:
 		_nacer()
 		return
 	menu.ir("")
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED # en la web solo se puede pedir durante el clic
+	_atrapar() # en la web solo se puede pedir durante el clic
 	_perdona = true
 	sonido.empezar()
 	musica.dejar_titulo()
@@ -213,7 +220,7 @@ func _en_el_muelle() -> void:
 	_perdona = true
 	reloj = 0.0
 	listo = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_atrapar()
 	create_tween().tween_property(ui, "fundido", 0.0, 1.8).set_trans(Tween.TRANS_SINE)
 
 func _saltear() -> void:
@@ -221,6 +228,16 @@ func _saltear() -> void:
 	menu.ir("")
 	if origen: origen.saltar()
 	elif creditos: creditos.saltar()
+
+## Con los dedos no hay mouse que atrapar.
+func _atrapar() -> void:
+	if not Tactil.hay: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## Se paso del mouse a los dedos, o al reves.
+func cambio_de_manos() -> void:
+	_tuvo_mouse = false
+	brujula.acomodar()
+	rebobinado.acomodar()
 
 ## La camara y el walkman dejaron su dibujo en las tablas. Cuando no falta ninguna foto, ahi se pueden volver a dejar.
 func _huellas() -> void:
@@ -570,7 +587,7 @@ func _hacer(g: Dictionary) -> void:
 			momentos.marcar("tape", 3.0, 4.0)
 			_encontrar(g.id)
 			musica.poner(g.id, Musica.TAPA, Musica.TECLA_NUEVA) # al Walkman, y a escuchar
-			bolsillo.sacar(g.id, "" if Musica.sabe else menu.nombre(menu.teclas.walkman[0]))
+			bolsillo.sacar(g.id, "" if Musica.sabe or Tactil.hay else menu.nombre(menu.teclas.walkman[0]))
 		"ballena":
 			mundo.abrir_boca()
 			sonido.suena("ballena", -9.0)
@@ -633,6 +650,7 @@ func sacar() -> void:
 	var nueva := id != "" and not _encontradas.has(id)
 	for c: Control in [ui._verso, ui._voz, ui._dibujo]: c.visible = false
 	visor.visible = false
+	tactil.visible = false
 	rebobinado.visible = false # que la cinta no salga en la foto
 	var im: Image
 	if DisplayServer.get_name() == "headless": # sin pantalla no hay imagen: alcanza para probar el resto
@@ -651,6 +669,7 @@ func sacar() -> void:
 		if l > 900: im.resize(900, 900, Image.INTERPOLATE_LANCZOS)
 	for c: Control in [ui._verso, ui._voz, ui._dibujo]: c.visible = true
 	visor.visible = true
+	tactil.visible = true
 	rebobinado.visible = true
 	_clic.play()
 	fotos += 1
@@ -659,7 +678,7 @@ func sacar() -> void:
 	var e := Fotos.guardar(im, id)
 	var f := Fotos.fila(id)
 	cam.fov *= 0.965
-	visor.letra = "" if menu.sabe_album else menu.nombre(menu.teclas.album[0])
+	visor.letra = "" if menu.sabe_album or Tactil.hay else menu.nombre(menu.teclas.album[0])
 	visor.disparar(ImageTexture.create_from_image(im), f[1] if f.size() else " ")
 	if e != OK:
 		ui.voz("The photo couldn't be saved (%s)." % error_string(e), Pantalla.CIRUELA, 4.0)
@@ -686,7 +705,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		sacar_album()
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		girar(e.relative)
-	elif e is InputEventMouseButton and e.pressed:
+	elif e is InputEventMouseButton and e.pressed and not Tactil.hay:
 		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and alza > 0.2:
 			zoom = clampf(zoom + (0.12 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -0.12), 0.0, 1.0)
 		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -863,7 +882,7 @@ func seguir() -> void:
 		return
 	_tuvo_mouse = false
 	_perdona = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_atrapar()
 
 func salir() -> void: # al titulo: el valle se arma de nuevo, como recien abierto
 	listo = false

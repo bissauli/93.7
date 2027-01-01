@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>$GODOT_PROJECT_NAME</title>
+<meta name="description" content="A small exploration game. Walk around a tiny watercolour planet and photograph what you find.">
+<meta name="theme-color" content="#f6f5f1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="A whisper">
+<meta property="og:title" content="A whisper and a sigh">
+<meta property="og:description" content="Walk around a tiny watercolour planet and photograph what you find.">
+<meta property="og:image" content="https://bissauli.github.io/93.7/title.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.json">
+$GODOT_HEAD_INCLUDE
+<style>
+@font-face { font-family: Letra; src: url(letra.ttf); font-display: block; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f5f1; overscroll-behavior: none; }
+body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#canvas { display: block; outline: none; }
+.hoja { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5vmin; padding: 6vmin; box-sizing: border-box; text-align: center;
+	font: 24px Letra, sans-serif; color: #201b33; background: radial-gradient(120% 90% at 25% 15%, #f3e2ee 0, transparent 60%), radial-gradient(110% 90% at 85% 90%, #fbe2cd 0, transparent 60%), #f6f5f1; }
+.hoja[hidden] { display: none; }
+h1 { margin: 0; font-size: clamp(38px, 11vmin, 92px); font-weight: normal; line-height: 1; }
+p { margin: 0; line-height: 1.3; }
+.chico { font-size: 20px; color: #6e2454; min-height: 1.3em; }
+#linea { width: min(70vw, 420px); height: 34px; overflow: visible; }
+#empezar { font: 30px Letra, sans-serif; color: #fdf2e6; background: #6e1426; border: 0; padding: 14px 40px 16px; transform: rotate(-1.4deg); box-shadow: 0 0 0 4px #f6f5f1, 3px 7px 0 2px rgba(25, 15, 40, .22); cursor: pointer; }
+#empezar[hidden] { display: none; }
+#girar svg { width: 30vmin; animation: gira 3.2s ease-in-out infinite; }
+@keyframes gira { 0%, 25% { transform: rotate(0) } 55%, 85% { transform: rotate(90deg) } 100% { transform: rotate(90deg); opacity: 0 } }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+
+<div class="hoja" id="tapa">
+	<h1>A whisper and a sigh</h1>
+	<svg id="linea" viewBox="0 0 420 34" aria-hidden="true">
+		<path d="M4 19 Q40 14 76 18 T150 18 T224 17 T300 19 T372 17 T416 18" fill="none" stroke="#201b33" stroke-width="2.6" stroke-linecap="round"/>
+		<g id="mandarina" transform="translate(6 18)"><circle r="11" fill="#fa8c2b" stroke="#201b33" stroke-width="2"/><path d="M1 -11 L6 -17" stroke="#40754a" stroke-width="4" stroke-linecap="round"/></g>
+	</svg>
+	<button id="empezar" hidden>Begin</button>
+	<p class="chico" id="dice">painting the planet...</p>
+	<noscript>This game needs JavaScript.</noscript>
+</div>
+
+<div class="hoja" id="girar" hidden>
+	<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="31" y="12" width="38" height="76" rx="7" fill="#fff" stroke="#201b33" stroke-width="3"/><path d="M45 20 h10" stroke="#201b33" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="79" r="3.6" fill="#fa8c2b" stroke="#201b33" stroke-width="1.6"/></svg>
+	<p>Turn your phone sideways</p>
+</div>
+
+<script>
+// Un telefono pinta tres o cuatro veces mas puntos de los que se notan: se le pide una pantalla de 720 de alto. Va antes que el motor.
+const dedos = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && /Android|iPhone|iPad|Macintosh/.test(navigator.userAgent);
+if (dedos) {
+	const real = window.devicePixelRatio || 1;
+	const tope = Math.max(1, 720 / Math.min(screen.width, screen.height));
+	Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => Math.min(real, tope) });
+}
+// Con la pagina escondida, silencio.
+const oidos = [];
+if (window.AudioContext) {
+	const De = window.AudioContext;
+	window.AudioContext = class extends De { constructor(...a) { super(...a); oidos.push(this); } };
+}
+document.addEventListener('visibilitychange', () => oidos.forEach((o) => (document.hidden ? o.suspend() : o.resume()).catch(() => {})));
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+</script>
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const $ = (id) => document.getElementById(id);
+const dice = (t) => { $('dice').textContent = t; };
+let jugando = false;
+
+function falla(e) {
+	console.error(e);
+	$('tapa').hidden = false;
+	$('empezar').hidden = true;
+	$('linea').style.display = 'none';
+	dice(typeof e === 'string' ? e : 'Something went wrong: ' + (e && e.message || e) + '. Reloading the page may help.');
+}
+
+const acostado = () => innerWidth >= innerHeight;
+function mirar() { $('girar').hidden = !(jugando && dedos && !acostado()); }
+addEventListener('resize', mirar);
+addEventListener('orientationchange', mirar);
+
+async function pantallaEntera() { // el iPhone no deja: ahi queda como esta
+	try {
+		const e = document.documentElement;
+		if (!document.fullscreenElement && e.requestFullscreen) await e.requestFullscreen({ navigationUI: 'hide' });
+		if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+	} catch (_) { /* se juega igual */ }
+}
+
+(async () => {
+	const falta = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+	if (falta.length) return falla('This browser is missing something the game needs: ' + falta.join(', '));
+	const paquete = GODOT_CONFIG.mainPack || GODOT_CONFIG.executable + '.pck';
+	const motor = new Engine({ ...GODOT_CONFIG, args: ['--main-pack', paquete, ...GODOT_CONFIG.args], onProgress: (va, total) => {
+		const u = total > 0 ? Math.min(va / total, 1) : 0;
+		$('mandarina').setAttribute('transform', `translate(${6 + 404 * u} 18) rotate(${720 * u})`);
+	} });
+	try {
+		await Promise.all([motor.init(GODOT_CONFIG.executable), motor.preloadFile(paquete, paquete)]);
+	} catch (e) { return falla(e); }
+	$('empezar').hidden = false;
+	dice(dedos ? 'better sideways, with headphones' : 'better with headphones');
+	$('empezar').onclick = async () => {
+		$('empezar').hidden = true;
+		dice('opening...');
+		if (dedos) await Promise.race([pantallaEntera(), new Promise((r) => setTimeout(r, 1500))]);
+		jugando = true;
+		mirar();
+		requestAnimationFrame(() => setTimeout(() => motor.start().then(() => { $('tapa').hidden = true; $('canvas').focus(); }, falla), 30)); // que llegue a verse
+	};
+})();
+</script>
+</body>
+</html>

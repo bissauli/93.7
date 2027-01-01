@@ -40,6 +40,7 @@ var _leido := 0.0 # cuando se termino de leer lo de antes
 var _escribiendo := false
 var _baja := 0.0 # la hoja sube para dejar lugar
 var _pasa := 0.0
+var _teclas: Teclado # sin teclado de verdad, uno de papel
 
 func _init(antes: Texture2D = null, tono := 0) -> void:
 	layer = 6
@@ -128,6 +129,13 @@ func _ready() -> void:
 	_boton.visible = false
 	_boton.pressed.connect(terminar)
 	_todo.add_child(_boton)
+	if Tactil.hay:
+		_teclas = Teclado.new()
+		_llenar(_teclas, _todo)
+		_teclas.visible = false
+		_teclas.letra.connect(poner)
+		_teclas.borrar.connect(_borrar)
+		_teclas.renglon.connect(_renglon)
 	_leido = ESCRIBE + _texto.length() * LETRA
 	_escribe_hasta = 1e9 # hasta que deje la suya
 	vivir(0.0)
@@ -160,6 +168,7 @@ func terminar() -> void:
 	_mostrar()
 	_punta.visible = false
 	_boton.visible = false
+	if _teclas: _teclas.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Vuelta.escribir("\n".join(_mio))
 	_escribe_hasta = t
@@ -253,6 +262,10 @@ func vivir(dt: float) -> void:
 			_boton.visible = _baja > 0.6
 			_boton.modulate.a = move_toward(_boton.modulate.a, 1.0, dt)
 			_boton.position = _todo.size - _boton.custom_minimum_size - Vector2(70, 56)
+			if _teclas: # la hoja queda arriba, y el papelito en la esquina
+				_teclas.visible = _baja > 0.3
+				_teclas.modulate.a = _boton.modulate.a if _boton.visible else 0.0
+				_boton.position = Vector2(_todo.size.x - _boton.custom_minimum_size.x - 50.0, 36.0)
 	elif _saltar and t < _escribe_hasta + 3.2: t = _escribe_hasta + 3.2
 	var tam := _todo.size
 	if Vector2(_vista.size) != tam and tam.x > 8.0: _vista.size = Vector2i(tam)
@@ -273,8 +286,8 @@ func vivir(dt: float) -> void:
 	var p := _en_la_hoja(_punto())
 	var lee := smoothstep(ABRE.y - 0.6, ABRE.y + 2.4, t)
 	var entra := smoothstep(_escribe_hasta + 0.7, _escribe_hasta + 4.4, t)
-	var mira := Vector3(0, 0, 0).lerp(Vector3(-0.30, lerpf(0.42, 0.14, smoothstep(0.0, 1.0, _baja)), 0), lee).lerp(p, smoothstep(0.0, 0.55, entra))
-	_cam.position = mira + Vector3(0, 0, lerpf(lejos, lejos * lerpf(0.62, 0.72, smoothstep(0.0, 1.0, _baja)), lee) * pow(0.045, entra))
+	var mira := Vector3(0, 0, 0).lerp(Vector3(-0.30, lerpf(0.42, -0.17 if _teclas else 0.14, smoothstep(0.0, 1.0, _baja)), 0), lee).lerp(p, smoothstep(0.0, 0.55, entra))
+	_cam.position = mira + Vector3(0, 0, lerpf(lejos, lejos * lerpf(0.62, 0.90 if _teclas else 0.72, smoothstep(0.0, 1.0, _baja)), lee) * pow(0.045, entra))
 	_label.visible_characters = clampi(int((t - ESCRIBE) / LETRA), 0, _texto.length())
 	_label.modulate.a = lerpf(1.0, 0.62, _baja) # tinta de hace mucho
 	if t > ESCRIBE and t < _leido: _una_vez("lapiz%d" % int((t - ESCRIBE) / 1.5), func() -> void: sonido.suena("garabato", -12.0))

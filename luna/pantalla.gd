@@ -13,6 +13,7 @@ var color := Color(0.055, 0.04, 0.075)
 var marca := "" # palabra de la marca; vacia = no hay
 var marca_en := Vector3.ZERO
 var marca_lleno := 0.0
+var marca_donde := Vector2.INF # el redondel, en la pantalla
 ## Lo que se resalta mientras hay marca.
 var resalta: Node3D:
 	set(v):
@@ -208,7 +209,8 @@ func _marcar() -> void:
 	var tinta := Color(TINTA, a)
 	# El raton va a un costado de la cosa, del lado donde hay lugar.
 	var lado := -1.0 if p.x > t.x * 0.62 else 1.0
-	var o := (p + Vector2(lado * 128.0, -92.0)).clamp(Vector2(margen, 104), t - Vector2(margen, 215))
+	var o := (p + Vector2(lado * 128.0, -92.0)).clamp(Vector2(margen + 250.0, 190) if Tactil.hay else Vector2(margen, 104), t - Vector2(margen + (100.0 if Tactil.hay else 0.0), 215)) # con los dedos, sin tapar los botones ni la brujula
+	marca_donde = o
 	# Una linea curva y fina que sale del redondel y termina en flecha.
 	var fin := p.clamp(Vector2(26, 26), t - Vector2(26, 26))
 	var va := (fin - o).normalized() if fin.distance_to(o) > 1.0 else Vector2.DOWN
@@ -239,6 +241,11 @@ func _marcar() -> void:
 
 ## Un ratoncito torcido con el boton izquierdo garabateado: mandarina cuando se aprieta.
 func _raton(o: Vector2, a: float) -> void:
+	if Tactil.hay:
+		_dibujo.draw_set_transform(o, 0.0, Vector2.ONE * 1.1)
+		Tactil.mano(_dibujo, a, marca_lleno > 0.0)
+		_dibujo.draw_set_transform(Vector2.ZERO)
+		return
 	_dibujo.draw_set_transform(o, 0.16)
 	var c := Color(TINTA, a)
 	var cuerpo := PackedVector2Array()

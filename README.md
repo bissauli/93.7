@@ -73,6 +73,14 @@ Somebody left five cassettes around the planet, each in the place its song sound
 
 The little painted planet in the corner is the compass. It is the real map, it turns as you look around, and each place stands in its true direction: in pencil until you have been there, in colour afterwards.
 
+## On a phone
+
+Play it in the browser: **https://bissauli.github.io/93.7/** (sideways, with headphones).
+
+Your left thumb walks (push past the edge of the ring to run) and your other thumb looks around. Hold the camera to raise it, drag to aim, `+` and `-` to zoom, and let go to take the picture. Next to something you can touch, the same button becomes a hand. The spiral runs the world backwards while you hold it. At the beginning, swim towards your finger. The note at the end has its own paper keyboard.
+
+`luna/tactil.gd`: the touch controls. `luna/teclado.gd`: the paper keyboard. `luna/alivio.gd`: paints the valley smaller when a phone can't keep up. `web/pagina.html`: the page around the game. Everything that `EXPORTAR.bat` leaves in `build/` (without `build/windows`) is what goes in the `gh-pages` branch.
+
 ## Running it
 
 You need [Godot 4.7.2](https://godotengine.org/). Open `project.godot` and press play.

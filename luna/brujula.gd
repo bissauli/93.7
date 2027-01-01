@@ -6,6 +6,7 @@ extends CanvasLayer
 const R := 60.0
 const ALTO := 39.0 # de cada dibujito
 const RINCON := Vector2(126, -146) # el centro de la bola, desde la esquina de abajo a la izquierda
+const RINCON_DEDOS := Vector2(140, 146) # desde arriba a la izquierda: abajo va el pulgar
 const ARO := 1.27
 const AL_PIE := Vector2(0, 1.40) # donde se para el dibujito de la zona en la que se esta, en radios
 # Los mismos que en brujula.gdshader
@@ -56,20 +57,23 @@ func _ready() -> void:
 	_dibujos.material = d
 	_dibujos.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for c: Control in [_bola, _abajo, _dibujos, _letras]:
-		c.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-		c.position = RINCON
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(c)
-		c.offset_left = RINCON.x
-		c.offset_top = RINCON.y
-	_bola.offset_left -= medio
-	_bola.offset_top -= medio
-	_bola.offset_right = RINCON.x + medio
-	_bola.offset_bottom = RINCON.y + medio
+	acomodar()
 	_abajo.draw.connect(_aro)
 	_dibujos.draw.connect(_parados)
 	_letras.draw.connect(_escribir)
 	visible = false
+
+func acomodar() -> void:
+	var en := RINCON_DEDOS if Tactil.hay else RINCON
+	var medio := R * 1.45
+	for c: Control in [_bola, _abajo, _dibujos, _letras]:
+		c.set_anchors_preset(Control.PRESET_TOP_LEFT if Tactil.hay else Control.PRESET_BOTTOM_LEFT)
+		c.offset_left = en.x - (medio if c == _bola else 0.0)
+		c.offset_top = en.y - (medio if c == _bola else 0.0)
+		c.offset_right = en.x + (medio if c == _bola else 0.0)
+		c.offset_bottom = en.y + (medio if c == _bola else 0.0)
 
 # ---------- cuentas ----------
 ## De los metros del mapa a [derecha, adelante] de quien mira.

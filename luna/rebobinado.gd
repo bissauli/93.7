@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const ESQUINA := Vector2(14, 14)
 const LADO := 264.0
+const ESQUINA_DEDOS := Vector2(278, 14) # al lado de la brujula
 const DURA := 1.6 # segundos que sigue despues de soltar
 
 var _capa := ColorRect.new()
@@ -22,12 +23,13 @@ var _vacio := 0.0
 var _alas := 0.0 # por donde va el aleteo
 var _polvo := 0.0
 var _ritmo := 0.0
+var _esquina := ESQUINA
 var _calienta := 4 # unos cuadros de entrada, sin que se note: que el primer uso no se trabe
 
 func _ready() -> void:
 	layer = 5
 	_capa.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_dibujo.position = ESQUINA
+	acomodar()
 	_dibujo.size = Vector2.ONE * LADO
 	_dibujo.pivot_offset = _dibujo.size * 0.5
 	for c: Control in [_capa, _dibujo]:
@@ -40,6 +42,10 @@ func _ready() -> void:
 	_tiza.set_shader_parameter("plantas2", load("res://luna/plantas2.png"))
 	_tiza.set_shader_parameter("a", 0.0)
 	_dibujo.material = _tiza
+
+func acomodar() -> void:
+	_esquina = ESQUINA_DEDOS if Tactil.hay else ESQUINA
+	_dibujo.position = _esquina
 
 ## lleno = cuanto queda, de 0 a 1.
 func vivir(dt: float, tiempo: Tiempo, lleno: float) -> void:
@@ -71,7 +77,7 @@ func vivir(dt: float, tiempo: Tiempo, lleno: float) -> void:
 	if _dibujo.visible:
 		var a := smoothstep(0.0, 1.0, _ve)
 		_dibujo.scale = Vector2.ONE * (0.90 + 0.10 * a)
-		_dibujo.position = ESQUINA + Vector2(sin(_t * 47.0), cos(_t * 39.0)) * 1.4 * _vacio
+		_dibujo.position = _esquina + Vector2(sin(_t * 47.0), cos(_t * 39.0)) * 1.4 * _vacio
 		_tiza.set_shader_parameter("a", a)
 		_tiza.set_shader_parameter("queda", _lleno)
 		_tiza.set_shader_parameter("polvo", _polvo)

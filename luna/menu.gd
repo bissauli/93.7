@@ -237,10 +237,11 @@ func ir(a: String) -> void:
 			v.listo.connect(guardar)
 			col.add_child(v)
 			# La mitad de la linea es la sensibilidad normal.
-			var s := Piezas.Deslizador.new("Mouse sensitivity", (mouse - 0.25) / 1.5 if mouse <= 1.0 else 0.5 + (mouse - 1.0) / 3.0)
+			var s := Piezas.Deslizador.new("Look sensitivity" if Tactil.hay else "Mouse sensitivity", (mouse - 0.25) / 1.5 if mouse <= 1.0 else 0.5 + (mouse - 1.0) / 3.0)
 			s.cambio.connect(func(x: float): mouse = 0.25 + x * 1.5 if x <= 0.5 else 1.0 + (x - 0.5) * 3.0)
 			s.listo.connect(guardar)
 			col.add_child(s)
+			if web: completa = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN # la pagina entra y sale sola
 			var b := Piezas.Renglon.new("Fullscreen", 470)
 			b.lado = "yes" if completa else "no"
 			b.pressed.connect(func():
@@ -249,8 +250,9 @@ func ir(a: String) -> void:
 				b.queue_redraw()
 				_aplicar_pantalla()
 				guardar())
-			col.add_child(b)
-			_palabra(col, "Keybinding", abrir.bind("teclas"))
+			if OS.has_feature("web_ios"): b.free() # el iPhone no deja
+			else: col.add_child(b)
+			if not Tactil.hay: _palabra(col, "Keybinding", abrir.bind("teclas"))
 			_palabra(col, "Back", atras)
 		"teclas":
 			_tabla(col)

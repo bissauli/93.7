@@ -372,6 +372,7 @@ func _posar_botones() -> void:
 			r = _marco(_cosas[que].global_transform, m, 0.05)
 			b.visible = _cosas[que].visible and (_t < 0.0 or que != _entra and que != _sale)
 		if not b.visible and b.has_focus() and _back.visible: _back.grab_focus()
+		if Tactil.hay and que is int and que != CASETE: r = r.grow(14.0) # lo chico, para un dedo
 		b.position = r.position
 		b.size = r.size
 

@@ -365,6 +365,16 @@ func _pasto(m: Material) -> void:
 		var lista: Array = parcelas[clave]
 		var mi := sembrar(self, (lejos if clave[2] else cerca)[clave[1]], lista)
 		mi.visibility_range_end = (100.0 if clave[2] else 40.0) + 13.0
+		_matas.append([mi, 100.0 if clave[2] else 40.0])
+	_laminas = [[cerca, 40.0], [lejos, 100.0]]
+
+var _matas := [] # [nodo, hasta donde]
+var _laminas := []
+## Que el pasto crezca solo mas cerca, para un telefono que no da abasto. 1 = como siempre.
+func ralear(k: float) -> void:
+	for q: Array in _matas: q[0].visibility_range_end = q[1] * k + 13.0
+	for q: Array in _laminas:
+		for m: ShaderMaterial in q[0]: m.set_shader_parameter("alcance", q[1] * k)
 
 ## {parcelas: {[celda, lamina, grande]: plantas}, flores: por zona, donde se posan las mariposas}
 func sortear_pasto() -> Dictionary:

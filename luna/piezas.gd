@@ -6,6 +6,7 @@ const ROJO := Color(0.43, 0.08, 0.15)
 const LETRA := Pantalla.LETRA
 const TINTA := Pantalla.TINTA
 const PAPEL := Pantalla.PAPEL
+const ALTO_DEDOS := 76.0 # un renglon que se toca con el dedo
 const CINTA := Color(0.95, 0.86, 0.60, 0.62)
 
 class Tocable extends Button:
@@ -35,6 +36,7 @@ class Etiqueta extends Tocable:
 	var semilla := 0
 	var suelta := false # sin cinta y sin elegir: la version
 	func _init(t: String, s: int, c := 40) -> void:
+		if Tactil.hay and c == 40: c = 48
 		super(t, c)
 		semilla = s + 1
 		custom_minimum_size = Vector2(maxf(ancho() + c * 1.7, c * 2.6), c * 1.45)
@@ -87,7 +89,7 @@ class Renglon extends Tocable:
 	var lado := ""
 	func _init(t: String, minimo := 0.0) -> void:
 		super(t, 42)
-		custom_minimum_size = Vector2(maxf(ancho(t, 50) + 30.0, minimo), 56)
+		custom_minimum_size = Vector2(maxf(ancho(t, 50) + 30.0, minimo), ALTO_DEDOS if Tactil.hay else 56.0)
 	func _draw() -> void:
 		var si := has_focus()
 		escribir(0.0 if si else 20.0, size.y * 0.5, palabra, ROJO if si else TINTA, 50 if si else 42)
@@ -105,7 +107,7 @@ class Deslizador extends Tocable:
 	func _init(t: String, v: float) -> void:
 		super(t, 42)
 		valor = clampf(v, 0.0, 1.0)
-		custom_minimum_size = Vector2(X1 + 30.0, 56)
+		custom_minimum_size = Vector2(X1 + 30.0, ALTO_DEDOS if Tactil.hay else 56.0)
 	func _poner(v: float) -> void:
 		valor = clampf(v, 0.0, 1.0)
 		cambio.emit(valor)
@@ -188,7 +190,7 @@ class Pluma extends Control:
 class Pie extends Tocable:
 	func _init(t: String, c := 36) -> void:
 		super(t, c)
-		custom_minimum_size = Vector2(ancho() + 26.0, c + 16.0)
+		custom_minimum_size = Vector2(ancho() + 26.0, c + 16.0) + (Vector2(26, 14) if Tactil.hay else Vector2.ZERO)
 	func _draw() -> void:
 		var c := Color(TINTA, 0.28) if disabled else ROJO if has_focus() else TINTA
 		escribir((size.x - ancho()) * 0.5, size.y * 0.5, palabra, c)

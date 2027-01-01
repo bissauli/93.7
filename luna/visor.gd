@@ -149,7 +149,7 @@ func foto_en(t: float) -> Transform3D:
 	s = 0.985 * (s + 0.018 * sin(s * TAU * 5.0)) # a tironcitos
 	var ranura := c * Transform3D(Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), Instantanea.RANURA + Vector3(0, 0, (s - 0.5) * HOJA.y))
 	if t <= SUELTA: return ranura
-	var quieta := Transform3D(Basis.from_euler(Vector3(0.0, sin(t * 0.9) * 0.05, -0.055 + sin(t * 1.3) * 0.012)), Vector3(_ancho * 2.5 - 0.575, -0.545 + sin(t * 1.1) * 0.008, -2.5))
+	var quieta := Transform3D(Basis.from_euler(Vector3(0.0, sin(t * 0.9) * 0.05, -0.055 + sin(t * 1.3) * 0.012)), Vector3(_ancho * 2.5 - 0.575 - (1.05 if Tactil.hay else 0.0), (-0.355 if Tactil.hay else -0.545) + sin(t * 1.1) * 0.008, -2.5))
 	# Agitarla: cuelga de arriba y barre como un abanico.
 	var fuerza := _entre(AGITA, AGITA + 0.2, t) * (1.0 - _entre(QUIETA - 0.45, QUIETA, t))
 	var g := sin((t - AGITA) * 15.0) * 0.30 * fuerza
