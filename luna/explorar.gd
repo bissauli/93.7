@@ -516,6 +516,11 @@ func _buscar_cerca() -> void: # camaritas sobre lo que falta
 func sostiene() -> bool:
 	return Input.is_action_pressed("sostener") and not _perdona
 
+func bajar_camara() -> void: # sin sacar la foto
+	_con = ""
+	_apretado = 0.0
+	_perdona = true
+
 func _mano(dt: float) -> void:
 	if _perdona and not Input.is_action_pressed("sostener"): _perdona = false
 	var va := sostiene()
@@ -547,7 +552,7 @@ func _mano(dt: float) -> void:
 	visor.zoom = zoom
 	visor.hay = foco != ""
 	visor.nuevo = foco != "" and not _encontradas.has(foco)
-	visor.aviso = "let go" if fotos == 0 and _encontradas.is_empty() and visor.nuevo else ""
+	visor.aviso = ("tap the camera" if tactil.armada else "let go") if fotos == 0 and _encontradas.is_empty() and visor.nuevo else ""
 	_marcas()
 
 func _marcas() -> void:
@@ -569,7 +574,7 @@ func _marcas() -> void:
 		palabra = _gesto.palabra
 		ui.marca_en = _gesto.en.global_position if _gesto.en is Node3D else mundo.cerca(_gesto.en)
 		ui.marca_lleno = clampf(_hecho / 0.4, 0.0, 1.0)
-	elif _encontradas.is_empty() and fotos == 0 and alza < 0.05: # la primera vez se dice; despues alcanza con la camarita
+	elif _encontradas.is_empty() and fotos == 0 and alza < 0.05 and not tactil._falta_aprender(): # la primera vez se dice; despues alcanza con la camarita
 		var a := 0.0
 		for id: String in visor.cerca:
 			if visor.cerca[id][1] > a and not cam.is_position_behind(visor.cerca[id][0]):
