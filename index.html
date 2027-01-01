@@ -107,7 +107,7 @@ const casetera = window.casetera = (() => {
 	let yt = null, lista = false, rota = false, pedida = false;
 	let video = '', desde = 0, puesto = ''; // lo que se pidio, y lo que ya esta cargado
 	let lugar = '', espera = false, volumen = 100;
-	let corre = false, seguia = true, termino = false, basta = false, aviso = 0;
+	let corre = false, seguia = true, sono = false, termino = false, basta = false, aviso = 0;
 
 	const estadoYT = () => (lista ? yt.getPlayerState() : -1);
 	const seVe = () => lista && !rota && video !== '' && lugar !== '' && $('girar').hidden;
@@ -127,7 +127,11 @@ const casetera = window.casetera = (() => {
 					onReady: () => { lista = true; yt.setVolume(volumen); arreglar(); },
 					onStateChange: (e) => {
 						if (e.data === 0 && corre) termino = true;
-						if (e.data === 1) { nombre(titulo); if (!corre) yt.pauseVideo(); }
+						if (e.data !== 1) return;
+						nombre(titulo);
+						if (!corre) { yt.pauseVideo(); return; }
+						yt.setVolume(volumen);
+						if (!sono) { sono = true; yt.unMute(); } // YouTube se acuerda del mudo de otra pagina; si lo mutean aca, queda mudo
 					},
 					onError: (e) => { console.warn('YouTube', e.data, puesto); malos.add(puesto); arreglar(); },
 				} });
